@@ -239,7 +239,7 @@
 
   <script>
     (function () {
-      var STORAGE_KEY = "hijayu_cafe_state_v3";
+      var STORAGE_KEY = "hijayu_cafe_state_v4";
       var CHANNEL_NAME = "hijayu_cafe_live_sync";
       var raw = window.sessionStorage.getItem("hijayuDemoCheckout");
       var err = document.getElementById("checkout-error");
@@ -323,6 +323,7 @@
           if (data.isNewBooking && !existingRes) {
             var newRes = {
               id: data.reference,
+              ownerEmail: (data.ownerEmail || "").toLowerCase(),
               name: data.name,
               phone: data.phone || "",
               date: data.rawDate || data.date,
@@ -340,8 +341,9 @@
 
             if (data.items && data.items.length) {
               var newOrder = {
-                id: data.orderId || ("#ORD-0" + (844 + st.orders.length)),
+                id: data.orderId || ("#ORD-" + (1001 + st.orders.length)),
                 bookingId: data.reference,
+                ownerEmail: (data.ownerEmail || "").toLowerCase(),
                 table: (data.assignedTable || "Indoor T-04") + (data.seatingType === "VIP" ? " (" + newRes.pax + " Pax)" : ""),
                 arrivalTime: data.time,
                 alertTime: data.alertTime || "15 mins before arrival",

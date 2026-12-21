@@ -265,6 +265,34 @@ a:hover { text-decoration: underline; }
 }
 .account-row span { color: var(--muted); font-weight: 600; }
 .account-row strong { color: var(--green-900); }
+.saved-accounts-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #EEF2EE;
+}
+.saved-accounts-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.saved-account-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #FAFBF9;
+  border: 1px solid #E9EFEA;
+  border-radius: 8px;
+  margin-bottom: 7px;
+  font-size: 0.85rem;
+}
+.saved-account-item:last-child { margin-bottom: 0; }
+.saved-account-item strong { display: block; color: var(--green-900); }
+.saved-account-item small { display: block; color: var(--muted); font-size: 0.78rem; }
 
 /* Buttons */
 .btn {
@@ -1219,13 +1247,13 @@ tr:last-child td { border-bottom: none; }
             <button type="button" class="btn btn-gold" style="flex:1;" onclick="app.showAuthPanel('register')">Create Account +</button>
             <button type="button" class="btn btn-danger" style="flex:1;" onclick="app.signOut()">Sign Out</button>
           </div>
+          <div class="saved-accounts-box" id="profile-other-accounts" style="display:none;"></div>
         </div>
 
         <!-- Panel 2: Sign In -->
         <div class="card" id="auth-login-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <div style="margin-bottom:12px;">
             <h1 style="font-size:1.3rem;color:var(--green-900);">Sign In</h1>
-            <button type="button" class="btn btn-gold btn-sm" onclick="app.showAuthPanel('register')">Create Account +</button>
           </div>
           
           <div class="pills" style="margin-bottom:14px;">
@@ -1246,9 +1274,10 @@ tr:last-child td { border-bottom: none; }
             </div>
             <button type="submit" class="btn btn-primary btn-full">Sign In</button>
           </form>
+          <div class="saved-accounts-box" id="login-saved-accounts" style="display:none;"></div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid #EEF2EE;">
             <span class="hint" style="margin:0;">New to Hijayu Caf&eacute;?</span>
-            <button type="button" class="btn btn-outline btn-sm" onclick="app.showAuthPanel('register')">Create Account +</button>
+            <button type="button" class="btn btn-gold btn-sm" onclick="app.showAuthPanel('register')">Create Account +</button>
           </div>
           
         </div>
@@ -1259,7 +1288,7 @@ tr:last-child td { border-bottom: none; }
             <h1 style="font-size:1.3rem;color:var(--green-900);">Create Customer Account</h1>
             <button type="button" class="btn btn-outline btn-sm" onclick="app.showAuthPanel('login')">&larr; Back to Sign In</button>
           </div>
-          <p class="hint" style="margin-bottom:14px;">Register your private customer account. After creating your account, sign in to start reserving and pre-ordering.</p>
+          <p class="hint" style="margin-bottom:14px;">Register your private account. After creating your account, sign in with your password to continue.</p>
           <form id="register-form" onsubmit="return app.handleRegister(event)">
             
             <div class="field">
@@ -1297,6 +1326,7 @@ tr:last-child td { border-bottom: none; }
             <div id="reg-msg" class="status-banner status-err" style="display:none;"></div>
             <button type="submit" class="btn btn-gold btn-full">Create Account +</button>
           </form>
+          <div class="saved-accounts-box" id="register-saved-accounts" style="display:none;"></div>
         </div>
       </div>
     </section>
@@ -1566,13 +1596,15 @@ tr:last-child td { border-bottom: none; }
 
   <script>
   (function () {
-    var STORAGE_KEY = "hijayu_cafe_state_v3";
+    var STORAGE_KEY = "hijayu_cafe_state_v4";
     var CHANNEL_NAME = "hijayu_cafe_live_sync";
     var INCLUDE_ADMIN = true;
     // Fresh private authentication keys — zero pre-seeded accounts on both portals!
     var AUTH_KEY = INCLUDE_ADMIN ? "hijayu_webdesign_auth_clean_v1" : "hijayu_customer_auth_clean_v1";
-    // Clear any legacy auth keys so both portals start with 0 accounts
+    // Clear legacy state & auth keys so orders/reservations start clean
     try {
+      window.localStorage.removeItem("hijayu_cafe_state_v2");
+      window.localStorage.removeItem("hijayu_cafe_state_v3");
       window.localStorage.removeItem("hijayu_customer_private_auth_v1");
       window.localStorage.removeItem("hijayu_portal_auth_v1");
     } catch (e) {}
@@ -1630,77 +1662,8 @@ tr:last-child td { border-bottom: none; }
           { id: "pandan-mix-fruit", name: "Hijayu Pandan Mix Fruit", category: "Drinks", tag: "Signature", price: 15.50, desc: "Fragrant pandan drink topped with fresh mixed fruits.", available: true },
           { id: "pandan-pudding", name: "Hijayu Pandan Pudding", category: "Dessert", tag: "House Sweet", price: 8.50, desc: "Silky pandan custard drizzled with gula melaka.", available: true }
         ],
-        reservations: [
-          {
-            id: "#HC-2026-0418",
-            name: "Amirul Adli Bin Rosazlan",
-            phone: "0175512339",
-            date: "2026-12-24",
-            time: "08:00 PM",
-            pax: 4,
-            seatingType: "Standard",
-            area: "Indoor AC",
-            babyChair: true,
-            assignedTable: "Indoor T-04",
-            depositAmount: 59.25,
-            depositStatus: "Verified",
-            status: "Confirmed"
-          },
-          {
-            id: "#HC-2026-0435",
-            name: "Nur Sorfina Binti Hasmir",
-            phone: "0194428104",
-            date: "2026-12-30",
-            time: "01:00 PM",
-            pax: 22,
-            seatingType: "VIP",
-            area: "Private VIP Room",
-            babyChair: false,
-            assignedTable: "Private VIP Room",
-            depositAmount: 240.00,
-            depositStatus: "Pending",
-            status: "Pending"
-          }
-        ],
-        orders: [
-          {
-            id: "#ORD-0842",
-            bookingId: "#HC-2026-0418",
-            table: "Indoor T-04",
-            arrivalTime: "08:00 PM",
-            alertTime: "7:45 PM",
-            status: "Preparing",
-            kitchenReady: false,
-            baristaReady: false,
-            depositPaid: 59.25,
-            items: [
-              { id: "green-fried-rice", name: "Hijayu Green Fried Rice", category: "Food", qty: 2, price: 21.00, note: "Kurang pedas, add beef" },
-              { id: "siakap-green-curry", name: "Hijayu Siakap Green Curry", category: "Food", qty: 1, price: 61.00, note: "" },
-              { id: "pandan-lemonade", name: "Hijayu Pandan Lemonade", category: "Drinks", qty: 1, price: 15.50, note: "Less ice" }
-            ],
-            addons: [
-              { id: "chicken-wings", name: "Hijayu Chicken Wings", category: "Food", qty: 1, price: 20.00, note: "Extra spicy glaze", time: "8:08 PM" }
-            ]
-          },
-          {
-            id: "#ORD-0843",
-            bookingId: "#HC-2026-0435",
-            table: "VIP Room (22 Pax)",
-            arrivalTime: "01:00 PM",
-            alertTime: "12:45 PM",
-            status: "Pending",
-            kitchenReady: false,
-            baristaReady: false,
-            depositPaid: 240.00,
-            items: [
-              { id: "siakap-green-curry", name: "Hijayu Siakap Green Curry", category: "Food", qty: 4, price: 61.00, note: "Medium spice" },
-              { id: "green-fried-rice", name: "Hijayu Green Fried Rice", category: "Food", qty: 6, price: 21.00, note: "" },
-              { id: "pandan-mix-fruit", name: "Hijayu Pandan Mix Fruit", category: "Drinks", qty: 4, price: 15.50, note: "Less sugar" },
-              { id: "pandan-lemonade", name: "Hijayu Pandan Lemonade", category: "Drinks", qty: 3, price: 15.50, note: "" }
-            ],
-            addons: []
-          }
-        ]
+        reservations: [],
+        orders: []
       };
     }
 
@@ -1880,6 +1843,67 @@ tr:last-child td { border-bottom: none; }
       }
     }
 
+    function renderSavedAccountsLists() {
+      var accounts = auth.accounts || [];
+      var activeEmail = auth.currentUser ? auth.currentUser.email.toLowerCase() : "";
+      var activeRole = auth.currentUser ? (auth.currentUser.role || "customer") : "";
+
+      function buildListHtml(titleText, excludeCurrent, alwaysAllowSignIn) {
+        var filtered = excludeCurrent
+          ? accounts.filter(function (a) {
+              return !(a.email.toLowerCase() === activeEmail && (a.role || "customer") === activeRole);
+            })
+          : accounts;
+        if (!filtered.length) return "";
+        return '<div class="saved-accounts-title">' + esc(titleText) + '</div>' +
+          filtered.map(function (a) {
+            var isCur = (a.email.toLowerCase() === activeEmail && (a.role || "customer") === activeRole);
+            var roleTag = INCLUDE_ADMIN
+              ? ' <span class="badge ' + ((a.role === "admin") ? "badge-amber" : "badge-gray") + '">' + (a.role === "admin" ? "Admin / Staff" : "Customer") + '</span>'
+              : '';
+            var curTag = isCur ? ' <span class="badge badge-green">Current</span>' : '';
+            var rightBtn = (isCur && !alwaysAllowSignIn)
+              ? '<span class="badge badge-green">Signed In</span>'
+              : '<button type="button" class="btn btn-outline btn-sm" onclick="app.selectExistingAccount(\'' + esc(a.email) + '\', \'' + esc(a.role || "customer") + '\')">Sign In</button>';
+            return '<div class="saved-account-item">' +
+              '<div><strong>' + esc(a.name) + roleTag + (alwaysAllowSignIn ? curTag : '') + '</strong><small>' + esc(a.email) + '</small></div>' +
+              rightBtn +
+            '</div>';
+          }).join("");
+      }
+
+      var regBox = document.getElementById("register-saved-accounts");
+      var regHtml = buildListHtml("Existing Accounts (Password Required to Sign In)", false, true);
+      regBox.innerHTML = regHtml;
+      regBox.style.display = regHtml ? "block" : "none";
+
+      var logBox = document.getElementById("login-saved-accounts");
+      var logHtml = buildListHtml("Saved Accounts (Password Required)", false, true);
+      logBox.innerHTML = logHtml;
+      logBox.style.display = logHtml ? "block" : "none";
+
+      var profBox = document.getElementById("profile-other-accounts");
+      var profHtml = buildListHtml("Switch to Another Account (Password Required)", true, true);
+      profBox.innerHTML = profHtml;
+      profBox.style.display = profHtml ? "block" : "none";
+    }
+
+    function selectExistingAccount(email, role) {
+      // Require password verification again before signing in
+      auth.currentUser = null;
+      saveAuth();
+      renderUserPill();
+      if (INCLUDE_ADMIN) setLoginRole(role || "customer");
+      showAuthPanel("login");
+      document.getElementById("login-email").value = email;
+      document.getElementById("login-pass").value = "";
+      document.getElementById("login-error").style.display = "none";
+      var noticeEl = document.getElementById("login-notice");
+      noticeEl.textContent = "Enter your password to sign in to " + email + ".";
+      noticeEl.style.display = "block";
+      document.getElementById("login-pass").focus();
+    }
+
     function showAuthPanel(panel) {
       var prof = document.getElementById("auth-profile-card");
       var log = document.getElementById("auth-login-card");
@@ -1893,6 +1917,7 @@ tr:last-child td { border-bottom: none; }
       if (panel === "login") {
         document.getElementById("login-error").style.display = "none";
       }
+      renderSavedAccountsLists();
     }
 
     function renderAuthView() {
@@ -2174,9 +2199,9 @@ tr:last-child td { border-bottom: none; }
         return;
       }
 
-      var bookingNum = 436 + state.reservations.length;
-      var bookingId = "#HC-2026-0" + bookingNum;
-      var ordId = "#ORD-0" + (844 + state.orders.length);
+      var bookingNum = 1001 + state.reservations.length;
+      var bookingId = "#HC-2026-" + bookingNum;
+      var ordId = "#ORD-" + (1001 + state.orders.length);
       var tableLabel = draftBooking.seatingType === "VIP"
         ? "Private VIP Room"
         : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((state.reservations.length % 9) + 1) : "Indoor T-0" + ((state.reservations.length % 9) + 1));
@@ -2202,6 +2227,7 @@ tr:last-child td { border-bottom: none; }
       var payload = {
         isNewBooking: true,
         returnPage: INCLUDE_ADMIN ? "webdesign.html" : "customer.html",
+        ownerEmail: auth.currentUser.email.toLowerCase(),
         reference: bookingId,
         orderId: ordId,
         name: draftBooking.name,
@@ -2227,14 +2253,15 @@ tr:last-child td { border-bottom: none; }
     }
 
     function finalizeBooking(withPreOrder) {
-      var bookingNum = 436 + state.reservations.length;
-      var bookingId = "#HC-2026-0" + bookingNum;
+      var bookingNum = 1001 + state.reservations.length;
+      var bookingId = "#HC-2026-" + bookingNum;
       var tableLabel = draftBooking.seatingType === "VIP"
         ? "Private VIP Room"
         : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((state.reservations.length % 9) + 1) : "Indoor T-0" + ((state.reservations.length % 9) + 1));
 
       var resRecord = {
         id: bookingId,
+        ownerEmail: auth.currentUser ? auth.currentUser.email.toLowerCase() : "",
         name: draftBooking.name,
         phone: draftBooking.phone,
         date: draftBooking.date,
@@ -2349,15 +2376,30 @@ tr:last-child td { border-bottom: none; }
     }
 
     function renderActivity() {
-      document.getElementById("orders-tab-count").textContent = state.orders.length;
-      document.getElementById("bookings-tab-count").textContent = state.reservations.length;
+      var ordersPane = document.getElementById("activity-orders-pane");
+      var tbody = document.getElementById("bookings-tbody");
+
+      // Privacy isolation: each signed-in customer ONLY sees their own orders & reservations
+      if (!auth.currentUser) {
+        document.getElementById("orders-tab-count").textContent = "0";
+        document.getElementById("bookings-tab-count").textContent = "0";
+        ordersPane.innerHTML = '<div class="card" style="text-align:center;"><p style="color:var(--muted);margin-bottom:12px;">Sign in to view your private food orders and live preparation status.</p><button type="button" class="btn btn-primary btn-sm" onclick="app.go(\'auth\')">Sign In</button></div>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">Sign in to view your private reservations.</td></tr>';
+        return;
+      }
+
+      var myEmail = auth.currentUser.email.toLowerCase();
+      var myOrders = state.orders.filter(function (o) { return (o.ownerEmail || "").toLowerCase() === myEmail; });
+      var myReservations = state.reservations.filter(function (r) { return (r.ownerEmail || "").toLowerCase() === myEmail; });
+
+      document.getElementById("orders-tab-count").textContent = myOrders.length;
+      document.getElementById("bookings-tab-count").textContent = myReservations.length;
 
       var stages = ["Pending", "Preparing", "Ready to Serve", "Completed"];
-      var ordersPane = document.getElementById("activity-orders-pane");
-      if (!state.orders.length) {
-        ordersPane.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">No active food orders yet. <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="app.go(\'menu\')">Browse Menu</button></div>';
+      if (!myOrders.length) {
+        ordersPane.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">No food orders for your account yet. <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="app.go(\'menu\')">Browse Menu</button></div>';
       } else {
-        ordersPane.innerHTML = state.orders.map(function (ord) {
+        ordersPane.innerHTML = myOrders.map(function (ord) {
           var idx = stages.indexOf(ord.status);
           if (idx < 0) idx = 0;
           var isLiveGreen = idx >= 1;
@@ -2405,23 +2447,26 @@ tr:last-child td { border-bottom: none; }
         }).join("");
       }
 
-      var tbody = document.getElementById("bookings-tbody");
-      tbody.innerHTML = state.reservations.map(function (r) {
-        var badgeCls = r.status === "Confirmed" ? "badge-green" : r.status === "Cancelled" ? "badge-red" : "badge-amber";
-        var actions = '<button type="button" class="btn btn-outline btn-sm" onclick="app.openReceipt(\'' + esc(r.id) + '\')">Receipt</button>';
-        if (r.status !== "Cancelled") {
-          actions += ' <button type="button" class="btn btn-danger btn-sm" onclick="app.cancelBooking(\'' + esc(r.id) + '\')">Cancel</button>';
-        }
-        return '<tr>' +
-          '<td><strong>' + esc(r.id) + '</strong></td>' +
-          '<td>' + esc(formatDateShort(r.date)) + ', ' + esc(r.time) + '</td>' +
-          '<td>' + esc(r.assignedTable) + '</td>' +
-          '<td>' + r.pax + '</td>' +
-          '<td>RM ' + (r.depositAmount || 0).toFixed(2) + ' <span class="badge ' + (r.depositStatus === "Verified" ? "badge-green" : "badge-amber") + '">' + esc(r.depositStatus) + '</span></td>' +
-          '<td><span class="badge ' + badgeCls + '">' + esc(r.status) + '</span></td>' +
-          '<td style="white-space:nowrap;">' + actions + '</td>' +
-        '</tr>';
-      }).join("");
+      if (!myReservations.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No reservations for your account yet.</td></tr>';
+      } else {
+        tbody.innerHTML = myReservations.map(function (r) {
+          var badgeCls = r.status === "Confirmed" ? "badge-green" : r.status === "Cancelled" ? "badge-red" : "badge-amber";
+          var actions = '<button type="button" class="btn btn-outline btn-sm" onclick="app.openReceipt(\'' + esc(r.id) + '\')">Receipt</button>';
+          if (r.status !== "Cancelled") {
+            actions += ' <button type="button" class="btn btn-danger btn-sm" onclick="app.cancelBooking(\'' + esc(r.id) + '\')">Cancel</button>';
+          }
+          return '<tr>' +
+            '<td><strong>' + esc(r.id) + '</strong></td>' +
+            '<td>' + esc(formatDateShort(r.date)) + ', ' + esc(r.time) + '</td>' +
+            '<td>' + esc(r.assignedTable) + '</td>' +
+            '<td>' + r.pax + '</td>' +
+            '<td>RM ' + (r.depositAmount || 0).toFixed(2) + ' <span class="badge ' + (r.depositStatus === "Verified" ? "badge-green" : "badge-amber") + '">' + esc(r.depositStatus) + '</span></td>' +
+            '<td><span class="badge ' + badgeCls + '">' + esc(r.status) + '</span></td>' +
+            '<td style="white-space:nowrap;">' + actions + '</td>' +
+          '</tr>';
+        }).join("");
+      }
     }
 
     function cancelBooking(id) {
@@ -2554,9 +2599,11 @@ tr:last-child td { border-bottom: none; }
       if (!INCLUDE_ADMIN) return;
       var sel = document.getElementById("adm-res-select");
       var prevVal = sel.value;
-      sel.innerHTML = state.reservations.map(function (r) {
-        return '<option value="' + esc(r.id) + '">' + esc(r.id) + ' — ' + esc(r.name) + ' (' + r.pax + ' Pax, ' + esc(r.status) + ')</option>';
-      }).join("");
+      sel.innerHTML = state.reservations.length
+        ? state.reservations.map(function (r) {
+            return '<option value="' + esc(r.id) + '">' + esc(r.id) + ' — ' + esc(r.name) + ' (' + r.pax + ' Pax, ' + esc(r.status) + ')</option>';
+          }).join("")
+        : '<option value="">No reservations yet</option>';
       if (prevVal && state.reservations.some(function (r) { return r.id === prevVal; })) sel.value = prevVal;
       onAdminSelectRes();
 
@@ -2590,7 +2637,10 @@ tr:last-child td { border-bottom: none; }
     function onAdminSelectRes() {
       var id = document.getElementById("adm-res-select").value;
       var r = state.reservations.find(function (x) { return x.id === id; });
-      if (!r) return;
+      if (!r) {
+        document.getElementById("adm-res-summary").textContent = "No reservations in the system yet.";
+        return;
+      }
       document.getElementById("adm-res-summary").textContent =
         r.id + " • " + formatDateShort(r.date) + " " + r.time + " • " + r.pax + " Pax (" + r.seatingType + ") • 50% Deposit: RM " + (r.depositAmount || 0).toFixed(2);
       document.getElementById("adm-deposit-status").value = r.depositStatus || "Pending";
@@ -2787,46 +2837,51 @@ tr:last-child td { border-bottom: none; }
 
     function renderReports() {
       if (!INCLUDE_ADMIN) return;
-      var extraSales = state.orders.reduce(function (acc, o) { return acc + orderTotal(o); }, 0);
-      var baseSales = 2485.00;
-      var gross = baseSales + Math.max(0, extraSales - 618.50);
-      var verifiedDep = gross * 0.5;
-      var totalBookings = 26 + state.reservations.length;
-      var vipCount = state.reservations.filter(function (r) { return r.seatingType === "VIP"; }).length + 1;
+      var gross = state.orders.reduce(function (acc, o) { return acc + orderTotal(o); }, 0);
+      var verifiedDep = state.orders.reduce(function (acc, o) { return acc + (o.depositPaid || 0); }, 0);
+      var totalBookings = state.reservations.length;
+      var vipCount = state.reservations.filter(function (r) { return r.seatingType === "VIP" && r.status !== "Cancelled"; }).length;
+      var activeSeats = state.reservations
+        .filter(function (r) { return r.seatingType !== "VIP" && r.status !== "Cancelled"; })
+        .reduce(function (acc, r) { return acc + (r.pax || 0); }, 0);
 
       document.getElementById("report-kpis").innerHTML =
-        '<div class="kpi"><small>Total Reservations</small><strong>' + totalBookings + ' Bookings</strong><span>' + (totalBookings - vipCount) + ' Standard | ' + vipCount + ' VIP Room</span></div>' +
-        '<div class="kpi"><small>Seat Utilisation</small><strong>84 / 100 Seats</strong><span>Peak: 7:30 PM &ndash; 9:30 PM</span></div>' +
-        '<div class="kpi"><small>Gross Daily Sales</small><strong>RM ' + gross.toFixed(2) + '</strong><span>Digital ticket routing active</span></div>' +
+        '<div class="kpi"><small>Total Reservations</small><strong>' + totalBookings + ' Bookings</strong><span>' + Math.max(0, totalBookings - vipCount) + ' Standard | ' + vipCount + ' VIP Room</span></div>' +
+        '<div class="kpi"><small>Seat Utilisation</small><strong>' + activeSeats + ' / 100 Seats</strong><span>Live Standard Seating</span></div>' +
+        '<div class="kpi"><small>Gross Daily Sales</small><strong>RM ' + gross.toFixed(2) + '</strong><span>' + state.orders.length + ' Orders Recorded</span></div>' +
         '<div class="kpi"><small>50% Deposits Verified</small><strong>RM ' + verifiedDep.toFixed(2) + '</strong><span>100% Reconciled</span></div>';
 
-      var topItems = [
-        { name: "Hijayu Green Fried Rice", count: 34 },
-        { name: "Hijayu Pandan Lemonade", count: 29 },
-        { name: "Hijayu Chicken Wings", count: 24 },
-        { name: "Hijayu Strawberry Coffee", count: 19 },
-        { name: "Hijayu Siakap Green Curry", count: 14 },
-        { name: "Beef Fried Rice (Custom)", count: 11 }
-      ];
-      document.getElementById("report-bars").innerHTML = topItems.map(function (t) {
-        var pct = Math.round((t.count / 34) * 100);
-        return '<div><div class="bar-label"><span>' + esc(t.name) + '</span><span>' + t.count + ' orders</span></div>' +
-          '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
-      }).join("");
-
-      var ledger = [
-        { id: "#ORD-0838", table: "VIP Room (25p)", total: 612.00, dep: 306.00, status: "Completed" },
-        { id: "#ORD-0839", table: "Indoor T-02", total: 84.50, dep: 42.25, status: "Completed" },
-        { id: "#ORD-0840", table: "Verandah V-05", total: 126.00, dep: 63.00, status: "Completed" }
-      ];
+      var counts = {};
       state.orders.forEach(function (o) {
-        var tot = orderTotal(o);
-        ledger.push({ id: o.id, table: o.table, total: tot, dep: o.depositPaid || (tot * 0.5), status: o.status });
+        (o.items || []).concat(o.addons || []).forEach(function (it) {
+          counts[it.name] = (counts[it.name] || 0) + (it.qty || 0);
+        });
       });
-      document.getElementById("report-orders-tbody").innerHTML = ledger.map(function (row) {
-        return '<tr><td><strong>' + esc(row.id) + '</strong></td><td>' + esc(row.table) + '</td><td>RM ' + row.total.toFixed(2) + '</td><td>RM ' + row.dep.toFixed(2) + '</td>' +
-          '<td><span class="badge ' + (row.status === "Pending" ? "badge-amber" : "badge-green") + '">' + esc(row.status) + '</span></td></tr>';
-      }).join("");
+      var topItems = Object.keys(counts).map(function (k) { return { name: k, count: counts[k] }; })
+        .sort(function (a, b) { return b.count - a.count; })
+        .slice(0, 6);
+
+      if (!topItems.length) {
+        document.getElementById("report-bars").innerHTML = '<p class="cart-empty">No orders recorded yet today.</p>';
+      } else {
+        var maxCount = topItems[0].count || 1;
+        document.getElementById("report-bars").innerHTML = topItems.map(function (t) {
+          var pct = Math.round((t.count / maxCount) * 100);
+          return '<div><div class="bar-label"><span>' + esc(t.name) + '</span><span>' + t.count + ' orders</span></div>' +
+            '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+        }).join("");
+      }
+
+      if (!state.orders.length) {
+        document.getElementById("report-orders-tbody").innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No orders recorded yet.</td></tr>';
+      } else {
+        document.getElementById("report-orders-tbody").innerHTML = state.orders.map(function (o) {
+          var tot = orderTotal(o);
+          var dep = o.depositPaid || (tot * 0.5);
+          return '<tr><td><strong>' + esc(o.id) + '</strong></td><td>' + esc(o.table) + '</td><td>RM ' + tot.toFixed(2) + '</td><td>RM ' + dep.toFixed(2) + '</td>' +
+            '<td><span class="badge ' + (o.status === "Pending" ? "badge-amber" : "badge-green") + '">' + esc(o.status) + '</span></td></tr>';
+        }).join("");
+      }
     }
 
     /* Expose public API */
@@ -2850,6 +2905,7 @@ tr:last-child td { border-bottom: none; }
       setActivityTab: setActivityTab,
       cancelBooking: cancelBooking,
       showAuthPanel: showAuthPanel,
+      selectExistingAccount: selectExistingAccount,
       signOut: signOut,
       setLoginRole: setLoginRole,
       handleLogin: handleLogin,
