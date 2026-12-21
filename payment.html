@@ -3,437 +3,309 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hijayu Caf&eacute; | Demo Checkout</title>
+  <title>Hijayu Caf&eacute; | 50% Deposit Demo Checkout</title>
   <style>
     :root {
-      --espresso-dark: #143320;
-      --espresso-mid: #1E4D2B;
-      --caramel-gold: #C87D32;
-      --cream-bg: #FAF6F0;
-      --cream-card: #FFFFFF;
-      --text-primary: #1F1612;
-      --text-secondary: #5C493E;
-      --border-soft: #E5D9CC;
-      --shadow-md: 0 8px 24px rgba(44, 24, 16, 0.14);
+      --green-900: #143320;
+      --green-800: #1B4332;
+      --green-600: #2E6F40;
+      --green-50: #F2F8F3;
+      --gold-600: #C87D32;
+      --gold-700: #A86420;
+      --amber-50: #FEF3C7;
+      --amber-700: #B45309;
+      --bg: #F6F8F6;
+      --surface: #FFFFFF;
+      --text: #18231C;
+      --muted: #58695E;
+      --border: #DCE4DD;
+      --shadow-sm: 0 2px 10px rgba(20, 51, 32, 0.08);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       min-height: 100vh;
-      padding: 28px 16px;
-      background: var(--cream-bg);
-      color: var(--text-primary);
-      font: 16px/1.6 "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 "Segoe UI", -apple-system, Roboto, Arial, sans-serif;
+      padding: 24px 16px 40px;
     }
 
-    .checkout-shell {
-      width: min(100%, 980px);
-      margin: 0 auto;
-    }
+    .shell { width: min(100%, 920px); margin: 0 auto; }
 
-    .checkout-header {
-      margin-bottom: 22px;
-      color: var(--espresso-dark);
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
     }
+    .header h1 { font-size: 1.5rem; color: var(--green-900); }
+    .header p { color: var(--muted); font-size: 0.9rem; }
 
-    .checkout-header h1 {
-      font-size: clamp(1.7rem, 4vw, 2.2rem);
-      line-height: 1.2;
-    }
-
-    .checkout-header p {
-      margin-top: 6px;
-      color: var(--text-secondary);
-    }
-
-    .demo-notice {
-      margin-bottom: 20px;
-      padding: 14px 18px;
-      border: 1px solid #E6A15C;
+    .notice {
+      background: var(--amber-50);
+      border: 1px solid #FDE68A;
+      color: var(--amber-700);
       border-radius: 10px;
-      background: #FFF4E5;
-      color: #713F12;
+      padding: 11px 14px;
+      font-size: 0.88rem;
       font-weight: 600;
+      margin-bottom: 16px;
     }
 
-    .checkout-grid {
+    .error {
+      display: none;
+      background: #FEE2E2;
+      color: #B91C1C;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .error.visible { display: block; }
+
+    .grid {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(290px, 0.8fr);
-      gap: 22px;
+      grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+      gap: 18px;
       align-items: start;
     }
 
-    .checkout-card {
-      padding: 22px;
-      border: 1px solid var(--border-soft);
-      border-radius: 14px;
-      background: var(--cream-card);
-      box-shadow: var(--shadow-md);
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
     }
+    .card h2 { font-size: 1.05rem; color: var(--green-900); margin-bottom: 12px; }
 
-    .checkout-card h2 {
-      margin-bottom: 14px;
-      color: var(--espresso-dark);
-      font-size: 1.2rem;
-    }
-
-    .booking-details {
+    .meta-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 10px;
+      margin-bottom: 16px;
     }
-
-    .detail {
-      padding: 10px 12px;
+    .meta-item {
+      background: #FAFBF9;
+      border: 1px solid #E9EFEA;
       border-radius: 8px;
-      background: #FCF9F5;
-      overflow-wrap: anywhere;
+      padding: 9px 11px;
     }
+    .meta-item span { display: block; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .meta-item strong { font-size: 0.9rem; color: var(--green-900); }
 
-    .detail-label {
-      display: block;
-      margin-bottom: 2px;
-      color: var(--text-secondary);
-      font-size: 0.78rem;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-
-    .order-list {
-      list-style: none;
-    }
-
-    .order-item {
+    .items { list-style: none; margin-bottom: 12px; }
+    .items li {
       display: flex;
       justify-content: space-between;
-      gap: 12px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border-soft);
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid #EEF2EE;
+      font-size: 0.9rem;
     }
+    .items li:last-child { border-bottom: none; }
 
-    .order-item-name {
-      font-weight: 700;
+    .finance-box {
+      background: var(--green-50);
+      border: 1px solid #C8DEC9;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 10px;
     }
-
-    .order-item-note {
-      display: block;
-      color: var(--text-secondary);
-      font-size: 0.86rem;
-    }
-
-    .order-empty,
-    .table-note {
-      color: var(--text-secondary);
-    }
-
-    .order-total,
-    .fee-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      padding-top: 12px;
-    }
-
-    .fee-row {
-      color: var(--text-secondary);
-    }
-
-    .order-total {
-      margin-top: 8px;
-      border-top: 2px solid var(--border-soft);
-      color: var(--espresso-dark);
-      font-size: 1.15rem;
-      font-weight: 800;
-    }
-
-    .payment-method {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-      margin-bottom: 10px;
-      padding: 14px;
-      border: 1.5px solid var(--border-soft);
-      border-radius: 9px;
-      cursor: pointer;
-    }
-
-    .payment-method:has(input:checked) {
-      border-color: var(--espresso-mid);
-      background: #F3F8F3;
-    }
-
-    .payment-method input {
-      margin-top: 5px;
-      accent-color: var(--espresso-mid);
-    }
-
-    .payment-method strong,
-    .payment-method small {
-      display: block;
-    }
-
-    .payment-method small {
-      color: var(--text-secondary);
-    }
-
-    .wallet-options {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 12px 0 18px 28px;
-    }
-
-    .wallet-option {
-      padding: 7px 10px;
-      border: 1px solid var(--border-soft);
-      border-radius: 7px;
-      background: #FFFFFF;
-      color: var(--text-primary);
-      font: inherit;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-
-    .wallet-option[aria-pressed="true"] {
-      border-color: var(--espresso-mid);
-      background: var(--espresso-mid);
+    .fin-row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 0.9rem; }
+    .fin-row.highlight {
+      background: var(--green-800);
       color: #FFFFFF;
+      border-radius: 7px;
+      padding: 8px 9px;
+      margin: 6px -6px;
+      font-weight: 800;
+      font-size: 0.98rem;
     }
 
-    .pay-button,
-    .back-link {
+    .method {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+    }
+    .method:has(input:checked) { border-color: var(--green-800); background: var(--green-50); }
+    .method input { margin-top: 3px; accent-color: var(--green-800); }
+    .method strong { display: block; font-size: 0.92rem; color: var(--green-900); }
+    .method small { display: block; font-size: 0.8rem; color: var(--muted); }
+
+    .btn {
       display: inline-flex;
       justify-content: center;
       align-items: center;
-      min-height: 46px;
-      padding: 10px 16px;
-      border: 0;
+      gap: 6px;
+      padding: 11px 16px;
       border-radius: 8px;
+      border: 1px solid transparent;
       font: inherit;
       font-weight: 700;
-      text-align: center;
       text-decoration: none;
       cursor: pointer;
     }
+    .btn-gold { width: 100%; background: var(--gold-600); color: #FFFFFF; margin-top: 6px; }
+    .btn-gold:hover { background: var(--gold-700); }
+    .btn-outline { background: #FFFFFF; border-color: var(--border); color: var(--green-900); }
+    .btn-outline:hover { background: var(--green-50); border-color: var(--green-800); }
 
-    .pay-button {
-      width: 100%;
-      background: var(--caramel-gold);
-      color: #FFFFFF;
-    }
-
-    .pay-button:hover {
-      background: #B06922;
-    }
-
-    .back-link {
-      margin-top: 12px;
-      border: 1px solid var(--border-soft);
-      background: #FFFFFF;
-      color: var(--espresso-mid);
-    }
-
-    .checkout-message {
+    .success {
       display: none;
-      margin-top: 14px;
-      padding: 14px;
-      border: 1px solid #86EFAC;
+      margin-top: 12px;
+      padding: 12px;
       border-radius: 8px;
       background: #DCFCE7;
+      border: 1px solid #86EFAC;
       color: #166534;
       font-weight: 600;
+      font-size: 0.88rem;
     }
-
-    .checkout-message.visible,
-    .checkout-error.visible {
-      display: block;
-    }
-
-    .checkout-error {
-      display: none;
-      margin-bottom: 16px;
-      padding: 14px;
-      border-radius: 8px;
-      background: #FEE2E2;
-      color: #991B1B;
-    }
+    .success.visible { display: block; }
 
     @media (max-width: 720px) {
-      .checkout-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 480px) {
-      body {
-        padding: 18px 10px;
-      }
-
-      .checkout-card {
-        padding: 16px;
-      }
-
-      .booking-details {
-        grid-template-columns: 1fr;
-      }
+      .grid, .meta-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <main class="checkout-shell">
-    <header class="checkout-header">
-      <h1>Review &amp; Pay</h1>
-      <p>Demo checkout for your Hijayu Caf&eacute; table reservation and pre-order.</p>
+  <main class="shell">
+    <header class="header">
+      <div>
+        <h1>50% Booking Deposit Checkout</h1>
+        <p>Hijayu Caf&eacute; &bull; Kuala Nerus</p>
+      </div>
+      <a class="btn btn-outline" href="customer.html">&larr; Back to Hijayu Caf&eacute;</a>
     </header>
 
-    <p class="demo-notice">Assignment demo only: no payment will be taken. Do not enter real card or account details.</p>
-    <p id="checkout-error" class="checkout-error" role="alert"></p>
+    <div class="notice">Assignment demo only: no real payment is collected. Do not enter real bank or card details.</div>
+    <div id="checkout-error" class="error" role="alert"></div>
 
-    <div class="checkout-grid">
-      <section class="checkout-card" aria-labelledby="booking-heading">
-        <h2 id="booking-heading">Reservation Details</h2>
-        <div id="booking-details" class="booking-details"></div>
-        <h2>Pre-Order</h2>
-        <ul id="order-list" class="order-list"></ul>
-        <div class="fee-row"><span>Table booking fee</span><strong id="zone-fee">RM 0.00</strong></div>
-        <div class="order-total"><span>Demo total</span><span id="order-total">RM 0.00</span></div>
+    <div class="grid">
+      <section class="card">
+        <h2>Booking &amp; Pre-Order Summary</h2>
+        <div id="booking-meta" class="meta-grid"></div>
+        <ul id="order-items" class="items"></ul>
+        <div class="finance-box">
+          <div class="fin-row"><span>Total Order Amount</span><strong id="fin-total">RM 0.00</strong></div>
+          <div class="fin-row highlight"><span>Required 50% Deposit (Due Now)</span><span id="fin-deposit">RM 0.00</span></div>
+          <div class="fin-row"><span>Balance Due at Caf&eacute;</span><strong id="fin-balance">RM 0.00</strong></div>
+        </div>
       </section>
 
-      <section class="checkout-card" aria-labelledby="payment-heading">
-        <h2 id="payment-heading">Choose a Demo Payment Method</h2>
-        <label class="payment-method">
-          <input type="radio" name="payment-method" value="card" checked>
-          <span>
-            <strong>Credit or Debit Card</strong>
-            <small>Visa, Mastercard, or other bank card</small>
-          </span>
+      <section class="card">
+        <h2>Demo Deposit Method</h2>
+        <label class="method">
+          <input type="radio" name="pay-method" value="DuitNow QR" checked>
+          <span><strong>DuitNow QR</strong><small>Instant QR scan preview (Demo)</small></span>
         </label>
-        <label class="payment-method">
-          <input type="radio" name="payment-method" value="wallet">
-          <span>
-            <strong>E-Wallet</strong>
-            <small>Choose a wallet below for the visual demo</small>
-          </span>
+        <label class="method">
+          <input type="radio" name="pay-method" value="FPX Online Banking">
+          <span><strong>FPX Online Banking</strong><small>Maybank2u, CIMB Clicks, Bank Islam (Demo)</small></span>
         </label>
-        <div class="wallet-options" role="group" aria-label="Demo e-wallet">
-          <button type="button" class="wallet-option" aria-pressed="true">Touch 'n Go</button>
-          <button type="button" class="wallet-option" aria-pressed="false">GrabPay</button>
-          <button type="button" class="wallet-option" aria-pressed="false">DuitNow QR</button>
+        <label class="method">
+          <input type="radio" name="pay-method" value="Touch 'n Go / GrabPay">
+          <span><strong>E-Wallet (TnG / GrabPay)</strong><small>Mobile wallet preview (Demo)</small></span>
+        </label>
+        <button id="pay-btn" type="button" class="btn btn-gold">Confirm 50% Demo Deposit</button>
+        <div id="pay-success" class="success" role="status"></div>
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <a class="btn btn-outline" style="flex:1;" href="customer.html#activity">Track Live Order &rarr;</a>
         </div>
-        <p class="table-note">This page only previews payment choices. It does not collect card details or connect to a payment provider.</p>
-        <button id="demo-pay-button" class="pay-button" type="button">Complete Demo Order</button>
-        <p id="checkout-message" class="checkout-message" role="status"></p>
-        <a class="back-link" href="customer.html">Return to customer site</a>
       </section>
     </div>
   </main>
 
   <script>
     (function () {
-      var checkoutData = null;
-      var errorEl = document.getElementById("checkout-error");
-      var rawData = window.sessionStorage.getItem("hijayuDemoCheckout");
+      var STORAGE_KEY = "hijayu_cafe_state_v2";
+      var raw = window.sessionStorage.getItem("hijayuDemoCheckout");
+      var err = document.getElementById("checkout-error");
+      var data = null;
 
-      if (rawData) {
-        try {
-          checkoutData = JSON.parse(rawData);
-        } catch (error) {
-          errorEl.textContent = "The reservation details could not be read. Please return to the customer site and try again.";
-          errorEl.classList.add("visible");
-        }
-      } else {
-        errorEl.textContent = "No reservation details were found. Start a reservation from the customer site to view checkout.";
-        errorEl.classList.add("visible");
+      if (raw) {
+        try { data = JSON.parse(raw); } catch (e) {}
       }
 
-      function addDetail(container, label, value) {
-        var detail = document.createElement("div");
-        detail.className = "detail";
-        var labelEl = document.createElement("span");
-        labelEl.className = "detail-label";
-        labelEl.textContent = label;
-        var valueEl = document.createElement("strong");
-        valueEl.textContent = value || "Not provided";
-        detail.appendChild(labelEl);
-        detail.appendChild(valueEl);
-        container.appendChild(detail);
+      if (!data) {
+        err.textContent = "No active reservation found. Please create a booking from the customer portal first.";
+        err.classList.add("visible");
+        document.getElementById("pay-btn").disabled = true;
+        return;
       }
 
-      if (checkoutData && Array.isArray(checkoutData.items)) {
-        var details = document.getElementById("booking-details");
-        addDetail(details, "Booking reference", checkoutData.reference);
-        addDetail(details, "Guest", checkoutData.name);
-        addDetail(details, "Date & time", (checkoutData.date || "") + " at " + (checkoutData.time || ""));
-        addDetail(details, "Guests", checkoutData.guests);
-        addDetail(details, "Seating zone", checkoutData.zone);
-        if (checkoutData.tableNotes) addDetail(details, "Table notes", checkoutData.tableNotes);
-
-        var orderList = document.getElementById("order-list");
-        if (checkoutData.items.length) {
-          for (var i = 0; i < checkoutData.items.length; i++) {
-            var item = checkoutData.items[i];
-            var row = document.createElement("li");
-            row.className = "order-item";
-            var description = document.createElement("span");
-            var name = document.createElement("span");
-            name.className = "order-item-name";
-            name.textContent = item.quantity + " x " + item.name;
-            description.appendChild(name);
-            if (item.note) {
-              var note = document.createElement("span");
-              note.className = "order-item-note";
-              note.textContent = "Note: " + item.note;
-              description.appendChild(note);
-            }
-            var price = document.createElement("strong");
-            price.textContent = "RM " + (item.quantity * item.price).toFixed(2);
-            row.appendChild(description);
-            row.appendChild(price);
-            orderList.appendChild(row);
-          }
-        } else {
-          var empty = document.createElement("li");
-          empty.className = "order-empty";
-          empty.textContent = "No food items were added.";
-          orderList.appendChild(empty);
-        }
-
-        document.getElementById("zone-fee").textContent = "RM " + Number(checkoutData.zoneFee || 0).toFixed(2);
-        document.getElementById("order-total").textContent = "RM " + Number(checkoutData.total || 0).toFixed(2);
-      } else if (rawData && !errorEl.textContent) {
-        errorEl.textContent = "Reservation details are incomplete. Please return to the customer site and try again.";
-        errorEl.classList.add("visible");
+      function addMeta(label, val) {
+        var box = document.createElement("div");
+        box.className = "meta-item";
+        var s = document.createElement("span");
+        s.textContent = label;
+        var st = document.createElement("strong");
+        st.textContent = val || "-";
+        box.appendChild(s);
+        box.appendChild(st);
+        document.getElementById("booking-meta").appendChild(box);
       }
 
-      var walletButtons = document.querySelectorAll(".wallet-option");
-      for (var j = 0; j < walletButtons.length; j++) {
-        walletButtons[j].addEventListener("click", function () {
-          for (var k = 0; k < walletButtons.length; k++) {
-            walletButtons[k].setAttribute("aria-pressed", walletButtons[k] === this ? "true" : "false");
-          }
-          var walletRadio = document.querySelector("input[name='payment-method'][value='wallet']");
-          walletRadio.checked = true;
+      addMeta("Booking ID", data.reference);
+      addMeta("Customer", data.name);
+      addMeta("Date & Time", (data.date || "") + " • " + (data.time || ""));
+      addMeta("Seating", (data.zone || "") + " (" + (data.guests || "") + ")");
+      if (data.alertTime) addMeta("15-Min Kitchen Alert", data.alertTime);
+      if (data.tableNotes) addMeta("Special Note", data.tableNotes);
+
+      var list = document.getElementById("order-items");
+      if (data.items && data.items.length) {
+        data.items.forEach(function (item) {
+          var li = document.createElement("li");
+          var left = document.createElement("span");
+          left.textContent = item.quantity + "x " + item.name;
+          var right = document.createElement("strong");
+          right.textContent = "RM " + (item.quantity * item.price).toFixed(2);
+          li.appendChild(left);
+          li.appendChild(right);
+          list.appendChild(li);
         });
+      } else {
+        var empty = document.createElement("li");
+        empty.textContent = "Table-only reservation (no pre-order items).";
+        list.appendChild(empty);
       }
 
-      document.getElementById("demo-pay-button").addEventListener("click", function () {
-        if (!checkoutData) return;
-        var method = document.querySelector("input[name='payment-method']:checked").value;
-        var paymentChoice = "Credit or Debit Card";
-        if (method === "wallet") {
-          var selectedWallet = document.querySelector(".wallet-option[aria-pressed='true']");
-          paymentChoice = selectedWallet ? selectedWallet.textContent : "E-Wallet";
-        }
-        var message = document.getElementById("checkout-message");
-        message.textContent = "Demo order " + checkoutData.reference + " confirmed using " + paymentChoice + ". No payment was processed.";
-        message.classList.add("visible");
-        window.sessionStorage.removeItem("hijayuDemoCheckout");
+      var total = Number(data.total || 0);
+      var dep = Number(data.deposit || (total * 0.5));
+      var bal = Math.max(0, total - dep);
+      document.getElementById("fin-total").textContent = "RM " + total.toFixed(2);
+      document.getElementById("fin-deposit").textContent = "RM " + dep.toFixed(2);
+      document.getElementById("fin-balance").textContent = "RM " + bal.toFixed(2);
+
+      document.getElementById("pay-btn").addEventListener("click", function () {
+        var method = document.querySelector('input[name="pay-method"]:checked').value;
+        try {
+          var rawState = window.localStorage.getItem(STORAGE_KEY);
+          if (rawState) {
+            var st = JSON.parse(rawState);
+            var res = (st.reservations || []).find(function (r) { return r.id === data.reference; });
+            if (res) {
+              res.depositStatus = "Verified";
+              res.status = "Confirmed";
+            }
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+          }
+        } catch (e) {}
+
+        var msg = document.getElementById("pay-success");
+        msg.textContent = "Demo 50% deposit (RM " + dep.toFixed(2) + ") recorded for " + data.reference + " via " + method + ". No real payment was charged.";
+        msg.classList.add("visible");
+        this.disabled = true;
       });
     })();
   </script>
