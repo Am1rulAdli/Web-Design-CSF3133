@@ -154,8 +154,11 @@
       text-decoration: none;
       cursor: pointer;
     }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-gold { width: 100%; background: var(--gold-600); color: #FFFFFF; margin-top: 6px; }
-    .btn-gold:hover { background: var(--gold-700); }
+    .btn-gold:hover:not(:disabled) { background: var(--gold-700); }
+    .btn-primary { background: var(--green-800); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--green-900); }
     .btn-outline { background: #FFFFFF; border-color: var(--border); color: var(--green-900); }
     .btn-outline:hover { background: var(--green-50); border-color: var(--green-800); }
 
@@ -172,6 +175,14 @@
     }
     .success.visible { display: block; }
 
+    .post-pay-actions {
+      display: none;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .post-pay-actions.visible { display: flex; }
+
     @media (max-width: 720px) {
       .grid, .meta-grid { grid-template-columns: 1fr; }
     }
@@ -182,9 +193,9 @@
     <header class="header">
       <div>
         <h1>50% Booking Deposit Checkout</h1>
-        <p>Hijayu Caf&eacute; &bull; Kuala Nerus</p>
+        <p>Hijayu Caf&eacute; &bull; Your booking and pre-order will be confirmed once you complete this step.</p>
       </div>
-      <a class="btn btn-outline" href="customer.html">&larr; Back to Hijayu Caf&eacute;</a>
+      <a id="back-link" class="btn btn-outline" href="customer.html">&larr; Cancel &amp; Go Back</a>
     </header>
 
     <div class="notice">Assignment demo only: no real payment is collected. Do not enter real bank or card details.</div>
@@ -192,7 +203,7 @@
 
     <div class="grid">
       <section class="card">
-        <h2>Booking &amp; Pre-Order Summary</h2>
+        <h2>Pending Booking &amp; Pre-Order</h2>
         <div id="booking-meta" class="meta-grid"></div>
         <ul id="order-items" class="items"></ul>
         <div class="finance-box">
@@ -203,7 +214,7 @@
       </section>
 
       <section class="card">
-        <h2>Demo Deposit Method</h2>
+        <h2>Choose Demo Deposit Method</h2>
         <label class="method">
           <input type="radio" name="pay-method" value="DuitNow QR" checked>
           <span><strong>DuitNow QR</strong><small>Instant QR scan preview (Demo)</small></span>
@@ -216,10 +227,11 @@
           <input type="radio" name="pay-method" value="Touch 'n Go / GrabPay">
           <span><strong>E-Wallet (TnG / GrabPay)</strong><small>Mobile wallet preview (Demo)</small></span>
         </label>
-        <button id="pay-btn" type="button" class="btn btn-gold">Confirm 50% Demo Deposit</button>
+        <button id="pay-btn" type="button" class="btn btn-gold">Confirm 50% Deposit &amp; Place Order</button>
         <div id="pay-success" class="success" role="status"></div>
-        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-          <a class="btn btn-outline" style="flex:1;" href="customer.html#activity">Track Live Order &rarr;</a>
+        <div id="post-pay-actions" class="post-pay-actions">
+          <a id="track-link" class="btn btn-primary" style="flex:1;" href="customer.html#activity">Track Live Order &rarr;</a>
+          <button type="button" class="btn btn-outline" onclick="window.print()">Print</button>
         </div>
       </section>
     </div>
@@ -237,8 +249,12 @@
         try { data = JSON.parse(raw); } catch (e) {}
       }
 
+      var returnPage = (data && data.returnPage) ? data.returnPage : "customer.html";
+      document.getElementById("back-link").href = returnPage;
+      document.getElementById("track-link").href = returnPage + "#activity";
+
       if (!data) {
-        err.textContent = "No active reservation found. Please create a booking from the customer portal first.";
+        err.textContent = "No pending pre-order found. Please reserve a table and select your dishes first.";
         err.classList.add("visible");
         document.getElementById("pay-btn").disabled = true;
         return;
@@ -256,12 +272,11 @@
         document.getElementById("booking-meta").appendChild(box);
       }
 
-      addMeta("Booking ID", data.reference);
+      addMeta("Booking Ref", data.reference);
       addMeta("Customer", data.name);
       addMeta("Date & Time", (data.date || "") + " • " + (data.time || ""));
       addMeta("Seating", (data.zone || "") + " (" + (data.guests || "") + ")");
       if (data.alertTime) addMeta("15-Min Kitchen Alert", data.alertTime);
-      if (data.tableNotes) addMeta("Special Note", data.tableNotes);
 
       var list = document.getElementById("order-items");
       if (data.items && data.items.length) {
@@ -300,27 +315,76 @@
         var method = document.querySelector('input[name="pay-method"]:checked').value;
         try {
           var rawState = window.localStorage.getItem(STORAGE_KEY);
-          if (rawState) {
-            var st = JSON.parse(rawState);
-            var res = (st.reservations || []).find(function (r) { return r.id === data.reference; });
-            if (res) {
-              res.depositStatus = "Verified";
-              res.status = "Confirmed";
+          var st = rawState ? JSON.parse(rawState) : { reservations: [], orders: [], menu: [] };
+          st.reservations = st.reservations || [];
+          st.orders = st.orders || [];
+
+          var existingRes = st.reservations.find(function (r) { return r.id === data.reference; });
+          if (data.isNewBooking && !existingRes) {
+            var newRes = {
+              id: data.reference,
+              name: data.name,
+              phone: data.phone || "",
+              date: data.rawDate || data.date,
+              time: data.time,
+              pax: data.pax || parseInt(data.guests, 10) || 2,
+              seatingType: data.seatingType || "Standard",
+              area: data.area || "Indoor AC",
+              babyChair: Boolean(data.babyChair),
+              assignedTable: data.assignedTable || "Indoor T-04",
+              depositAmount: dep,
+              depositStatus: "Verified",
+              status: "Confirmed"
+            };
+            st.reservations.unshift(newRes);
+
+            if (data.items && data.items.length) {
+              var newOrder = {
+                id: data.orderId || ("#ORD-0" + (844 + st.orders.length)),
+                bookingId: data.reference,
+                table: (data.assignedTable || "Indoor T-04") + (data.seatingType === "VIP" ? " (" + newRes.pax + " Pax)" : ""),
+                arrivalTime: data.time,
+                alertTime: data.alertTime || "15 mins before arrival",
+                status: "Pending",
+                kitchenReady: false,
+                baristaReady: false,
+                depositPaid: dep,
+                items: data.items.map(function (it) {
+                  return {
+                    id: it.id || it.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+                    name: it.name,
+                    category: it.category || "Food",
+                    qty: it.quantity,
+                    price: it.price,
+                    note: it.note || ""
+                  };
+                }),
+                addons: []
+              };
+              st.orders.unshift(newOrder);
             }
-            st.updatedAt = Date.now();
-            st.lastEvent = "50% deposit verified for " + data.reference;
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-            if (typeof BroadcastChannel !== "undefined") {
-              var ch = new BroadcastChannel(CHANNEL_NAME);
-              ch.postMessage({ updatedAt: st.updatedAt, eventText: st.lastEvent });
-              ch.close();
-            }
+          } else if (existingRes) {
+            existingRes.depositStatus = "Verified";
+            existingRes.status = "Confirmed";
+          }
+
+          st.updatedAt = Date.now();
+          st.lastEvent = "Paid order " + data.reference + " confirmed (50% deposit via " + method + ")";
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+          if (typeof BroadcastChannel !== "undefined") {
+            var ch = new BroadcastChannel(CHANNEL_NAME);
+            ch.postMessage({ updatedAt: st.updatedAt, eventText: st.lastEvent });
+            ch.close();
           }
         } catch (e) {}
 
+        window.sessionStorage.removeItem("hijayuDemoCheckout");
+
         var msg = document.getElementById("pay-success");
-        msg.textContent = "Demo 50% deposit (RM " + dep.toFixed(2) + ") recorded for " + data.reference + " via " + method + ". No real payment was charged.";
+        msg.textContent = "Deposit confirmed! Order " + data.reference + " (50% deposit RM " + dep.toFixed(2) + " via " + method + ") is now in the system and sent to the Kitchen & Barista queue.";
         msg.classList.add("visible");
+        document.getElementById("post-pay-actions").classList.add("visible");
+        document.getElementById("back-link").textContent = "← Back to Hijayu Café";
         this.disabled = true;
       });
     })();

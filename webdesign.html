@@ -1012,7 +1012,7 @@ tr:last-child td { border-bottom: none; }
           <div class="alert-pill" id="cart-alert-time">Kitchen starts cooking 15 mins before your arrival time.</div>
 
           <div style="display:grid; gap:8px;">
-            <button type="button" class="btn btn-gold btn-full" id="confirm-preorder-btn" onclick="app.confirmPreOrder()">Confirm Pre-Order &amp; Deposit</button>
+            <button type="button" class="btn btn-gold btn-full" id="confirm-preorder-btn" onclick="app.confirmPreOrder()">Proceed to 50% Deposit Payment &rarr;</button>
             <button type="button" class="btn btn-outline btn-sm btn-full" onclick="app.clearCart()">Clear Cart</button>
           </div>
         </aside>
@@ -1991,7 +1991,57 @@ tr:last-child td { border-bottom: none; }
         go("reserve");
         return;
       }
-      finalizeBooking(true);
+
+      var bookingNum = 436 + state.reservations.length;
+      var bookingId = "#HC-2026-0" + bookingNum;
+      var ordId = "#ORD-0" + (844 + state.orders.length);
+      var tableLabel = draftBooking.seatingType === "VIP"
+        ? "Private VIP Room"
+        : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((state.reservations.length % 9) + 1) : "Indoor T-0" + ((state.reservations.length % 9) + 1));
+
+      var items = [];
+      var subtotal = 0;
+      ids.forEach(function (id) {
+        var m = state.menu.find(function (x) { return x.id === id; });
+        if (m) {
+          items.push({
+            id: m.id,
+            name: m.name,
+            category: m.category,
+            quantity: cart[id],
+            price: m.price,
+            note: (cartNotes[id] || "").trim()
+          });
+          subtotal += cart[id] * m.price;
+        }
+      });
+
+      var deposit = subtotal * 0.5;
+      var payload = {
+        isNewBooking: true,
+        returnPage: INCLUDE_ADMIN ? "webdesign.html" : "customer.html",
+        reference: bookingId,
+        orderId: ordId,
+        name: draftBooking.name,
+        phone: draftBooking.phone,
+        rawDate: draftBooking.date,
+        date: formatDateShort(draftBooking.date),
+        time: draftBooking.time,
+        pax: draftBooking.pax,
+        guests: draftBooking.pax + " Pax",
+        seatingType: draftBooking.seatingType,
+        area: draftBooking.area,
+        babyChair: draftBooking.babyChair,
+        assignedTable: tableLabel,
+        zone: tableLabel + " (" + draftBooking.seatingType + ")",
+        alertTime: subtract15Mins(draftBooking.time),
+        items: items,
+        total: subtotal,
+        deposit: deposit
+      };
+
+      try { window.sessionStorage.setItem("hijayuDemoCheckout", JSON.stringify(payload)); } catch (e) {}
+      window.location.href = "payment.html";
     }
 
     function finalizeBooking(withPreOrder) {
@@ -2000,19 +2050,6 @@ tr:last-child td { border-bottom: none; }
       var tableLabel = draftBooking.seatingType === "VIP"
         ? "Private VIP Room"
         : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((state.reservations.length % 9) + 1) : "Indoor T-0" + ((state.reservations.length % 9) + 1));
-
-      var items = [];
-      var subtotal = 0;
-      if (withPreOrder) {
-        Object.keys(cart).forEach(function (id) {
-          var m = state.menu.find(function (x) { return x.id === id; });
-          if (m) {
-            items.push({ id: m.id, name: m.name, category: m.category, qty: cart[id], price: m.price, note: (cartNotes[id] || "").trim() });
-            subtotal += cart[id] * m.price;
-          }
-        });
-      }
-      var deposit = subtotal * 0.5;
 
       var resRecord = {
         id: bookingId,
@@ -2025,37 +2062,16 @@ tr:last-child td { border-bottom: none; }
         area: draftBooking.area,
         babyChair: draftBooking.babyChair,
         assignedTable: tableLabel,
-        depositAmount: deposit,
-        depositStatus: deposit > 0 ? "Pending" : "Verified",
+        depositAmount: 0,
+        depositStatus: "Verified",
         status: "Confirmed"
       };
       state.reservations.unshift(resRecord);
 
-      if (items.length) {
-        var ordId = "#ORD-0" + (844 + state.orders.length);
-        state.orders.unshift({
-          id: ordId,
-          bookingId: bookingId,
-          table: tableLabel + (draftBooking.seatingType === "VIP" ? " (" + draftBooking.pax + " Pax)" : ""),
-          arrivalTime: draftBooking.time,
-          alertTime: subtract15Mins(draftBooking.time),
-          status: "Pending",
-          kitchenReady: false,
-          baristaReady: false,
-          depositPaid: deposit,
-          items: items,
-          addons: []
-        });
-      }
-
-      saveState(state, "New booking " + bookingId + " submitted");
-      cart = {};
-      cartNotes = {};
-      renderCart();
-      renderMenu();
+      saveState(state, "New table booking " + bookingId + " confirmed");
       updateKdsBadge();
       openReceipt(bookingId);
-      showToast("Booking " + bookingId + " confirmed!");
+      showToast("Table booking " + bookingId + " confirmed!");
     }
 
     function resetReservationForm() {
@@ -2110,7 +2126,7 @@ tr:last-child td { border-bottom: none; }
       document.getElementById("rcpt-total").textContent = "RM " + total.toFixed(2);
       document.getElementById("rcpt-deposit").textContent = "RM " + dep.toFixed(2);
       document.getElementById("rcpt-balance").textContent = "RM " + bal.toFixed(2);
-      document.getElementById("rcpt-pay-demo-btn").style.display = dep > 0 ? "inline-flex" : "none";
+      document.getElementById("rcpt-pay-demo-btn").style.display = (dep > 0 && res.depositStatus !== "Verified") ? "inline-flex" : "none";
       document.getElementById("receipt-modal").classList.add("open");
     }
 
@@ -2125,6 +2141,8 @@ tr:last-child td { border-bottom: none; }
       var items = ord ? ord.items.map(function (i) { return { name: i.name, quantity: i.qty, price: i.price, note: i.note || "" }; }) : [];
       var total = ord ? orderTotal(ord) : 0;
       var payload = {
+        isNewBooking: false,
+        returnPage: INCLUDE_ADMIN ? "webdesign.html" : "customer.html",
         reference: res.id,
         name: res.name,
         phone: res.phone,
