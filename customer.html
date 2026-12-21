@@ -1463,12 +1463,32 @@ tr:last-child td { border-bottom: none; }
       };
     }
 
+    function normalizeOrders(orders) {
+      var changed = false;
+      (orders || []).forEach(function (o) {
+        var all = (o.items || []).concat(o.addons || []);
+        var hasFood = all.some(function (i) { return i.category !== "Drinks"; });
+        if (!hasFood && o.baristaReady && (o.status === "Pending" || o.status === "Preparing")) {
+          o.status = "Ready to Serve";
+          changed = true;
+        } else if (hasFood && o.baristaReady && o.status === "Pending") {
+          o.status = "Preparing";
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
     function loadState() {
       try {
         var raw = window.localStorage.getItem(STORAGE_KEY);
         if (raw) {
           var parsed = JSON.parse(raw);
           delete parsed.user; // Ensure no account data ever stays in shared operational state
+          if (normalizeOrders(parsed.orders)) {
+            parsed.updatedAt = Date.now();
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+          }
           return parsed;
         }
       } catch (e) {}
@@ -1527,6 +1547,7 @@ tr:last-child td { border-bottom: none; }
         var next = JSON.parse(raw);
         if (!next || !next.updatedAt || next.updatedAt <= lastSeenUpdate) return;
         delete next.user;
+        normalizeOrders(next.orders);
         state = next;
         lastSeenUpdate = next.updatedAt;
         refreshAllLiveViews();
@@ -2616,13 +2637,13 @@ tr:last-child td { border-bottom: none; }
           var baristaBadgeCls = (o.baristaReady || (drinksOnly && o.status !== "Pending")) ? "badge-green" : (drinksOnly ? "badge-amber" : "badge-gray");
           var baristaActions = "";
           if (drinksOnly) {
-            if (o.status === "Pending") {
+            if (o.baristaReady || o.status === "Ready to Serve") {
+              baristaActions = '<button type="button" class="btn btn-primary btn-sm" onclick="app.setOrderStatus(\'' + esc(o.id) + '\', \'Completed\')">Complete Order</button>';
+            } else if (o.status === "Pending") {
               baristaActions = '<button type="button" class="btn btn-gold btn-sm" onclick="app.setOrderStatus(\'' + esc(o.id) + '\', \'Preparing\')">Start Preparing</button> ' +
                 '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>';
             } else if (o.status === "Preparing") {
               baristaActions = '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>';
-            } else if (o.status === "Ready to Serve") {
-              baristaActions = '<button type="button" class="btn btn-primary btn-sm" onclick="app.setOrderStatus(\'' + esc(o.id) + '\', \'Completed\')">Complete Order</button>';
             }
           } else {
             baristaActions = !o.baristaReady
