@@ -1,5 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
+<!--
+  ==============================================================================
+  HIJAYU CAFE — 50% DEPOSIT DEMO CHECKOUT (payment.html) — LECTURER DEMO GUIDE
+  ==============================================================================
+  HOW THIS PAGE WORKS (Ctrl+F "[NOTE:"):
+  - [NOTE: READ PENDING ORDER] Reads pending booking + cart + per-dish notes from
+    sessionStorage ("hijayuDemoCheckout") sent by customer.html or webdesign.html.
+    If customer clicks "Cancel & Go Back", NOTHING is saved to the system!
+  - [NOTE: CONFIRM & LIVE SYNC] ONLY when customer clicks "Confirm 50% Deposit & Place Order":
+    1) Creates the confirmed Reservation + Food Order (with ownerEmail & orderDate)
+    2) Saves into localStorage ("hijayu_cafe_state_v4")
+    3) Broadcasts over BroadcastChannel("hijayu_cafe_live_sync") so Admin/Staff KDS
+       and Daily Sales update LIVE without reloading!
+  ==============================================================================
+-->
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -239,6 +254,7 @@
 
   <script>
     (function () {
+      /* [NOTE: READ PENDING ORDER] Loads pending checkout payload from sessionStorage */
       var STORAGE_KEY = "hijayu_cafe_state_v4";
       var CHANNEL_NAME = "hijayu_cafe_live_sync";
       var raw = window.sessionStorage.getItem("hijayuDemoCheckout");
@@ -311,6 +327,7 @@
       document.getElementById("fin-deposit").textContent = "RM " + dep.toFixed(2);
       document.getElementById("fin-balance").textContent = "RM " + bal.toFixed(2);
 
+      /* [NOTE: CONFIRM & LIVE SYNC] Writes paid booking & order to localStorage + pings BroadcastChannel */
       document.getElementById("pay-btn").addEventListener("click", function () {
         var method = document.querySelector('input[name="pay-method"]:checked').value;
         try {

@@ -1,9 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
+<!--
+  ==============================================================================
+  HIJAYU CAFE — LECTURER DEMO & CODE EXPLANATION GUIDE (USE CTRL+F TO JUMP)
+  ==============================================================================
+  Search any tag below with Ctrl+F to jump straight to the exact code:
+
+  - [NOTE: THEME & PRINT CSS]          -> Hijayu green palette + separate print rules (Receipt vs Daily Sales)
+  - [NOTE: NAVIGATION & ROLE MODE]     -> Single-page view switching (Home, Menu, Reserve, My Activity, Account)
+  - [NOTE: MENU & PER-DISH NOTES]      -> Category pills, search, per-dish Custom Note, 50% deposit cart (UC2/UC4)
+  - [NOTE: RESERVATION RULES]          -> Friday block, VIP 10-35 pax & 3-day rule, MY phone check, Table-Only confirm (UC3)
+  - [NOTE: LIVE TRACKER]               -> Customer 'My Activity' 4-step green tracker & per-account privacy (UC5)
+  - [NOTE: PRIVACY & AUTH]             -> Isolated customer/staff accounts, password switch, Delete Account (UC1)
+  - [NOTE: LIVE SYNC]                  -> HOW LIVE SYNC WORKS (localStorage + BroadcastChannel + storage event + 1s poll)
+  - [NOTE: 50% DEPOSIT CHECKOUT]       -> Sends pending order via sessionStorage -> payment.html (saved ONLY after Pay)
+  - [NOTE: RECEIPT & PRINT]            -> Printable Confirmation Receipt (Fig 4.6) & Daily Sales Report (Fig 4.9)
+  ==============================================================================
+-->
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hijayu Café | Table Reservation & Food Pre-Order</title>
+  <!-- [NOTE: THEME & PRINT CSS] Hijayu Cafe green theme + responsive grids + separate print modes -->
   <style>
 :root {
   --green-900: #143320;
@@ -1007,6 +1025,7 @@ tr:last-child td { border-bottom: none; }
 </style>
 </head>
 <body>
+  <!-- [NOTE: NAVIGATION & ROLE MODE] Top sticky bar; clicking buttons calls app.go('viewName') -->
   <header class="topbar">
     <div class="topbar-inner">
       <button type="button" class="brand" onclick="app.goHome()">
@@ -1074,6 +1093,7 @@ tr:last-child td { border-bottom: none; }
     </section>
 
     <!-- ==================== MENU & PRE-ORDER VIEW (FIG 4.4) ==================== -->
+    <!-- [NOTE: MENU & PER-DISH NOTES] Renders dish cards with per-dish custom note input + sticky 50% deposit cart -->
     <section id="view-menu" class="view">
       <div class="page-head">
         <div>
@@ -1118,6 +1138,7 @@ tr:last-child td { border-bottom: none; }
     </section>
 
     <!-- ==================== RESERVE TABLE VIEW (FIG 4.3) ==================== -->
+    <!-- [NOTE: RESERVATION RULES] Live validation for Fridays, VIP (10-35 pax, >=3 days), MY phone; Book Table Only opens confirm modal -->
     <section id="view-reserve" class="view">
       <div class="page-head">
         <div>
@@ -1217,6 +1238,7 @@ tr:last-child td { border-bottom: none; }
     </section>
 
     <!-- ==================== MY ACTIVITY VIEW (FIG 4.7) ==================== -->
+    <!-- [NOTE: LIVE TRACKER] Customer sees ONLY their own orders/bookings (filtered by ownerEmail); updates green live without reload -->
     <section id="view-activity" class="view">
       <div class="page-head">
         <div>
@@ -1256,6 +1278,7 @@ tr:last-child td { border-bottom: none; }
     </section>
 
     <!-- ==================== ACCOUNT & AUTH VIEW (FIG 4.2) ==================== -->
+    <!-- [NOTE: PRIVACY & AUTH] Profile card (with Delete Account), Sign In, Create Account +, and Saved Accounts (password required) -->
     <section id="view-auth" class="view">
       <div class="auth-wrap">
         <!-- Panel 1: Signed-In Account Profile -->
@@ -1456,10 +1479,29 @@ tr:last-child td { border-bottom: none; }
 
   <script>
   (function () {
+    /* =========================================================================
+       [NOTE: LIVE SYNC] DATA STORAGE & REAL-TIME CROSS-TAB SYNCHRONISATION
+       - STORAGE_KEY ("hijayu_cafe_state_v4"): Shared operational data ONLY
+         (menu, reservations, orders). Customer passwords NEVER go here!
+       - AUTH_KEY: Separate private localStorage key per portal so customer
+         accounts in customer.html NEVER sync to Admin/Staff in webdesign.html.
+       - HOW LIVE SYNC WORKS (No page reload needed):
+         1) When Admin clicks "Start Preparing" / "Drinks Ready" / "Check Out"
+            (or payment.html confirms a 50% deposit), saveState() saves the
+            updated state with updatedAt = Date.now() to localStorage AND
+            broadcasts a message over BroadcastChannel("hijayu_cafe_live_sync").
+         2) Other open tabs receive it via 3 layers:
+            (a) BroadcastChannel.onmessage (instant push)
+            (b) window.addEventListener("storage") (native browser tab sync)
+            (c) setInterval(..., 1000) fallback (guarantees sync on file://)
+         3) syncFromStorage() checks updatedAt > lastSeenUpdate, reloads state,
+            and calls refreshAllLiveViews() -> re-renders My Activity, KDS,
+            Menu, and Daily Sales automatically!
+       ========================================================================= */
     var STORAGE_KEY = "hijayu_cafe_state_v4";
     var CHANNEL_NAME = "hijayu_cafe_live_sync";
     var INCLUDE_ADMIN = false;
-    // Fresh private authentication keys — zero pre-seeded accounts on both portals!
+    // Private authentication keys — customer accounts stay isolated from Admin/Staff!
     var AUTH_KEY = INCLUDE_ADMIN ? "hijayu_webdesign_auth_clean_v1" : "hijayu_customer_auth_clean_v1";
     // Clear legacy state & auth keys so orders/reservations start clean
     try {
@@ -1502,6 +1544,7 @@ tr:last-child td { border-bottom: none; }
       return getLocalDateISO(0);
     }
 
+    /* [NOTE: RECEIPT & PRINT] Separate print CSS modes so Daily Sales never prints hidden modals */
     function printReceipt() {
       document.body.classList.remove("print-report");
       document.body.classList.add("print-modal");
@@ -1630,6 +1673,7 @@ tr:last-child td { border-bottom: none; }
     var currentReceiptBookingId = null;
     var toastTimer = null;
 
+    /* [NOTE: LIVE SYNC] Writes operational changes to localStorage & pushes instant BroadcastChannel ping */
     function saveState(s, eventText) {
       delete s.user;
       s.updatedAt = Date.now();
@@ -1641,6 +1685,7 @@ tr:last-child td { border-bottom: none; }
       }
     }
 
+    /* [NOTE: LIVE SYNC] Pulls newer operational state from localStorage and live-refreshes active screen */
     function syncFromStorage(notify) {
       try {
         var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -1867,6 +1912,7 @@ tr:last-child td { border-bottom: none; }
       }
     }
 
+    /* [NOTE: PRIVACY & AUTH] Permanently deletes user account + all reservations/orders owned by that email */
     function openDeleteAccountModal() {
       if (!auth.currentUser) return;
       document.getElementById("delete-acct-identity").textContent =
@@ -1990,6 +2036,7 @@ tr:last-child td { border-bottom: none; }
       renderMenu();
     }
 
+    /* [NOTE: MENU & PER-DISH NOTES] Updates note for a specific dish without re-rendering menu (keeps cursor focus) */
     function setItemNote(id, value) {
       cartNotes[id] = value;
       renderCart();
@@ -2095,6 +2142,7 @@ tr:last-child td { border-bottom: none; }
       document.getElementById("cart-balance").textContent = "RM " + deposit.toFixed(2);
     }
 
+    /* [NOTE: RESERVATION RULES] Live check: blocks Fridays, checks VIP (10-35 pax, >=3 days), validates MY phone */
     function validateReservation() {
       var dateStr = document.getElementById("res-date").value;
       var timeStr = document.getElementById("res-time").value;
@@ -2206,6 +2254,9 @@ tr:last-child td { border-bottom: none; }
       finalizeBooking(false);
     }
 
+    /* [NOTE: 50% DEPOSIT CHECKOUT] Does NOT save order to system yet!
+       Packages pending booking + cart + per-dish notes into sessionStorage ("hijayuDemoCheckout")
+       and redirects to payment.html. Order is ONLY written to localStorage after Confirm in payment.html. */
     function confirmPreOrder() {
       if (!auth.currentUser) {
         showToast("Please sign in to your customer account before ordering.");
@@ -2400,6 +2451,10 @@ tr:last-child td { border-bottom: none; }
       document.getElementById("activity-bookings-pane").style.display = tab === "bookings" ? "block" : "none";
     }
 
+    /* [NOTE: LIVE TRACKER] Renders Customer 'My Activity' 4-stage live progress bar.
+       - Privacy: strictly filters state.orders & state.reservations by auth.currentUser.email (ownerEmail).
+       - Visual feedback: as soon as Admin presses Start Preparing (status !== "Pending"),
+         isLiveGreen becomes true -> card border, badge, step dots, and connecting bars turn GREEN live! */
     function renderActivity() {
       var ordersPane = document.getElementById("activity-orders-pane");
       var tbody = document.getElementById("bookings-tbody");
@@ -2791,6 +2846,8 @@ tr:last-child td { border-bottom: none; }
       showToast("Menu item removed.");
     }
 
+    /* [NOTE: KITCHEN & BARISTA KDS] Splits orders into Kitchen (Food) & Barista (Drinks) columns.
+       Drinks-only orders get Start Preparing -> Drinks Ready -> Complete Order right on Barista side. */
     function renderKDS() {
       if (!INCLUDE_ADMIN) return;
       var active = state.orders.filter(function (o) { return o.status !== "Completed"; });
@@ -2877,6 +2934,7 @@ tr:last-child td { border-bottom: none; }
       updateKdsBadge();
     }
 
+    /* [NOTE: LIVE SYNC] Triggered when Admin clicks Start Preparing / Mark Ready / Complete -> syncs live to Customer */
     function setOrderStatus(id, status) {
       var o = state.orders.find(function (x) { return x.id === id; });
       if (!o) return;
@@ -2908,6 +2966,8 @@ tr:last-child td { border-bottom: none; }
       renderReports();
     }
 
+    /* [NOTE: DAILY SALES & SEAT CHECKOUT] Filters all KPIs, Active Tables, Top Items, & Orders by selected date (#report-date).
+       Defaults to today's local date (auto-clears at midnight into a fresh sheet) while keeping past dates viewable. */
     function renderReports() {
       if (!INCLUDE_ADMIN) return;
       var todayIso = getLocalDateISO(0);
