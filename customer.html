@@ -1351,9 +1351,28 @@ tr:last-child td { border-bottom: none; }
           <button type="button" class="btn btn-gold btn-sm" id="rcpt-pay-demo-btn" onclick="app.openDemoCheckout()">Demo 50% Deposit Checkout</button>
         </div>
         <div style="display:flex; gap:8px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="app.closeReceipt(); app.go('activity');">Track Live Status &rarr;</button>
+          <button type="button" class="btn btn-primary btn-sm" id="rcpt-track-btn" onclick="app.closeReceipt(); app.go('activity');">Track Live Status &rarr;</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="app.closeReceipt()">Close</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONFIRM TABLE-ONLY MODAL ==================== -->
+  <div class="modal-backdrop" id="confirm-table-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-table-title" onclick="if(event.target===this) app.closeTableConfirm()">
+    <div class="modal" style="max-width:480px;">
+      <div class="receipt-head" style="margin-bottom:12px;">
+        <div>
+          <h2 id="confirm-table-title" style="font-size:1.1rem;color:var(--green-900);">Confirm Table Reservation</h2>
+          <p style="font-size:0.8rem;color:var(--muted);">Please review your booking details before confirming.</p>
+        </div>
+        <span class="badge badge-amber">PENDING CONFIRM</span>
+      </div>
+      <div class="account-details" id="confirm-table-summary"></div>
+      <p class="hint" style="margin-bottom:14px;">Table-only booking (no deposit required). Your reservation will only be added to the system after you click Confirm.</p>
+      <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="app.closeTableConfirm()">Cancel / Edit</button>
+        <button type="button" class="btn btn-primary" onclick="app.confirmTableOnlyBooking()">Confirm Table Booking</button>
       </div>
     </div>
   </div>
@@ -1955,8 +1974,31 @@ tr:last-child td { border-bottom: none; }
         go("menu");
         return false;
       }
-      finalizeBooking(false);
+      openTableConfirmModal();
       return false;
+    }
+
+    function openTableConfirmModal() {
+      if (!draftBooking) return;
+      var seatingText = draftBooking.seatingType === "VIP"
+        ? "Private VIP Room"
+        : ("Standard 4-Seater (" + draftBooking.area + (draftBooking.babyChair ? ", Baby Chair" : "") + ")");
+      document.getElementById("confirm-table-summary").innerHTML =
+        '<div class="account-row"><span>Full Name</span><strong>' + esc(draftBooking.name) + '</strong></div>' +
+        '<div class="account-row"><span>Phone Number</span><strong>' + esc(draftBooking.phone) + '</strong></div>' +
+        '<div class="account-row"><span>Date &amp; Time</span><strong>' + esc(formatDateShort(draftBooking.date)) + ' &bull; ' + esc(draftBooking.time) + '</strong></div>' +
+        '<div class="account-row"><span>Guests</span><strong>' + draftBooking.pax + ' Pax</strong></div>' +
+        '<div class="account-row"><span>Seating</span><strong>' + esc(seatingText) + '</strong></div>';
+      document.getElementById("confirm-table-modal").classList.add("open");
+    }
+
+    function closeTableConfirm() {
+      document.getElementById("confirm-table-modal").classList.remove("open");
+    }
+
+    function confirmTableOnlyBooking() {
+      closeTableConfirm();
+      finalizeBooking(false);
     }
 
     function confirmPreOrder() {
@@ -2113,6 +2155,7 @@ tr:last-child td { border-bottom: none; }
       document.getElementById("rcpt-deposit").textContent = "RM " + dep.toFixed(2);
       document.getElementById("rcpt-balance").textContent = "RM " + bal.toFixed(2);
       document.getElementById("rcpt-pay-demo-btn").style.display = (dep > 0 && res.depositStatus !== "Verified") ? "inline-flex" : "none";
+      document.getElementById("rcpt-track-btn").style.display = (currentView === "activity") ? "none" : "inline-flex";
       document.getElementById("receipt-modal").classList.add("open");
     }
 
@@ -2191,7 +2234,7 @@ tr:last-child td { border-bottom: none; }
 
           var dishesHtml = '<ul class="order-dishes-list">' + ord.items.map(function (i) {
             var stLabel = i.category === "Drinks"
-              ? (ord.baristaReady ? '<span class="badge badge-green">Drinks Ready</span>' : '<span class="badge badge-gray">Barista</span>')
+              ? ((ord.baristaReady || idx >= 2) ? '<span class="badge badge-green">Drinks Ready</span>' : idx === 1 ? '<span class="badge badge-green">Preparing</span>' : '<span class="badge badge-amber">Queued</span>')
               : (idx >= 2 ? '<span class="badge badge-green">Cooked</span>' : idx === 1 ? '<span class="badge badge-green">Cooking</span>' : '<span class="badge badge-amber">Queued</span>');
             return '<li><span><strong>' + i.qty + 'x ' + esc(i.name) + '</strong>' +
               (i.note ? ' <span class="dish-inline-note">&bull; Note: ' + esc(i.note) + '</span>' : '') +
@@ -2566,9 +2609,30 @@ tr:last-child td { border-bottom: none; }
         }
 
         if (drinkItems.length || drinkAddons.length) {
+          var drinksOnly = !(foodItems.length || foodAddons.length);
+          var baristaStatusLabel = o.baristaReady
+            ? "Drinks Ready"
+            : (drinksOnly ? o.status : "Synced with Kitchen");
+          var baristaBadgeCls = (o.baristaReady || (drinksOnly && o.status !== "Pending")) ? "badge-green" : (drinksOnly ? "badge-amber" : "badge-gray");
+          var baristaActions = "";
+          if (drinksOnly) {
+            if (o.status === "Pending") {
+              baristaActions = '<button type="button" class="btn btn-gold btn-sm" onclick="app.setOrderStatus(\'' + esc(o.id) + '\', \'Preparing\')">Start Preparing</button> ' +
+                '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>';
+            } else if (o.status === "Preparing") {
+              baristaActions = '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>';
+            } else if (o.status === "Ready to Serve") {
+              baristaActions = '<button type="button" class="btn btn-primary btn-sm" onclick="app.setOrderStatus(\'' + esc(o.id) + '\', \'Completed\')">Complete Order</button>';
+            }
+          } else {
+            baristaActions = !o.baristaReady
+              ? '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>'
+              : '<span class="badge badge-green">Ready for Table</span>';
+          }
+
           drinkHtml.push(
             '<div class="ticket ' + cls + '">' +
-              '<div class="ticket-head"><span>' + esc(o.id) + ' &bull; ' + esc(o.table) + '</span><span class="badge ' + (o.baristaReady ? "badge-green" : "badge-gray") + '">' + (o.baristaReady ? "Drinks Ready" : "Synced with Kitchen") + '</span></div>' +
+              '<div class="ticket-head"><span>' + esc(o.id) + ' &bull; ' + esc(o.table) + '</span><span class="badge ' + baristaBadgeCls + '">' + esc(baristaStatusLabel) + '</span></div>' +
               '<ul class="ticket-items">' + drinkItems.map(function (i) {
                 return '<li>&bull; <strong>' + i.qty + 'x</strong> ' + esc(i.name) +
                   (i.note ? '<span class="ticket-item-note">Note: ' + esc(i.note) + '</span>' : '') + '</li>';
@@ -2576,11 +2640,7 @@ tr:last-child td { border-bottom: none; }
               (drinkAddons.length ? '<div class="addon-strip" style="margin-top:0;margin-bottom:8px;"><strong>[+ LINKED ADD-ON]</strong> ' + drinkAddons.map(function (a) {
                 return a.qty + 'x ' + esc(a.name) + (a.note ? ' (' + esc(a.note) + ')' : '');
               }).join(", ") + '</div>' : '') +
-              '<div class="ticket-actions">' +
-                (!o.baristaReady
-                  ? '<button type="button" class="btn btn-primary btn-sm" onclick="app.markDrinksReady(\'' + esc(o.id) + '\')">Drinks Ready</button>'
-                  : '<span class="badge badge-green">Ready for Table</span>') +
-              '</div>' +
+              '<div class="ticket-actions">' + baristaActions + '</div>' +
             '</div>'
           );
         }
@@ -2607,9 +2667,15 @@ tr:last-child td { border-bottom: none; }
       var o = state.orders.find(function (x) { return x.id === id; });
       if (!o) return;
       o.baristaReady = true;
-      saveState(state, "Drinks ready for " + id);
+      var hasFood = (o.items || []).concat(o.addons || []).some(function (i) { return i.category !== "Drinks"; });
+      if (!hasFood) {
+        o.status = "Ready to Serve";
+      } else if (o.status === "Pending") {
+        o.status = "Preparing";
+      }
+      saveState(state, "Order " + id + " — Drinks Ready (" + o.status + ")");
       renderKDS();
-      showToast("Drinks ready for " + id + " (synced live)");
+      showToast("Drinks ready for " + id + " — status: " + o.status);
     }
 
     function renderReports() {
@@ -2674,6 +2740,8 @@ tr:last-child td { border-bottom: none; }
       clearCart: clearCart,
       validateReservation: validateReservation,
       submitReservation: submitReservation,
+      closeTableConfirm: closeTableConfirm,
+      confirmTableOnlyBooking: confirmTableOnlyBooking,
       confirmPreOrder: confirmPreOrder,
       resetReservationForm: resetReservationForm,
       openReceipt: openReceipt,
