@@ -2292,9 +2292,9 @@ tr:last-child td { border-bottom: none; }
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px;">No reservations for your account yet.</td></tr>';
       } else {
         tbody.innerHTML = myReservations.map(function (r) {
-          var badgeCls = r.status === "Confirmed" ? "badge-green" : r.status === "Cancelled" ? "badge-red" : "badge-amber";
+          var badgeCls = r.status === "Confirmed" ? "badge-green" : r.status === "Checked Out" ? "badge-gray" : r.status === "Cancelled" ? "badge-red" : "badge-amber";
           var actions = '<button type="button" class="btn btn-outline btn-sm" onclick="app.openReceipt(\'' + esc(r.id) + '\')">Receipt</button>';
-          if (r.status !== "Cancelled") {
+          if (r.status !== "Cancelled" && r.status !== "Checked Out") {
             actions += ' <button type="button" class="btn btn-danger btn-sm" onclick="app.cancelBooking(\'' + esc(r.id) + '\')">Cancel</button>';
           }
           return '<tr>' +
@@ -2510,6 +2510,25 @@ tr:last-child td { border-bottom: none; }
       showToast("Booking " + r.id + " updated to " + newStatus + " (" + r.assignedTable + ")");
     }
 
+    function adminCheckOutBooking(bookingId) {
+      var id = bookingId || document.getElementById("adm-res-select").value;
+      var r = state.reservations.find(function (x) { return x.id === id; });
+      if (!r) return;
+      r.status = "Checked Out";
+      r.checkedOutAt = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      // Also complete any linked order if still active
+      var ord = state.orders.find(function (o) { return o.bookingId === r.id; });
+      if (ord && ord.status !== "Completed") {
+        ord.status = "Completed";
+        ord.baristaReady = true;
+      }
+      saveState(state, "Table " + r.assignedTable + " checked out (" + r.pax + " seats freed)");
+      if (currentView === "admin-manage") renderAdminManage();
+      if (currentView === "admin-reports") renderReports();
+      updateKdsBadge();
+      showToast(r.assignedTable + " checked out — " + r.pax + " seats released!");
+    }
+
     function adminLinkAddon() {
       var ordId = document.getElementById("addon-order-select").value;
       var itemId = document.getElementById("addon-item-select").value;
@@ -2704,16 +2723,47 @@ tr:last-child td { border-bottom: none; }
       var gross = state.orders.reduce(function (acc, o) { return acc + orderTotal(o); }, 0);
       var verifiedDep = state.orders.reduce(function (acc, o) { return acc + (o.depositPaid || 0); }, 0);
       var totalBookings = state.reservations.length;
-      var vipCount = state.reservations.filter(function (r) { return r.seatingType === "VIP" && r.status !== "Cancelled"; }).length;
-      var activeSeats = state.reservations
-        .filter(function (r) { return r.seatingType !== "VIP" && r.status !== "Cancelled"; })
+      var activeBookings = state.reservations.filter(function (r) {
+        return r.status !== "Cancelled" && r.status !== "Checked Out";
+      });
+      var checkedOutCount = state.reservations.filter(function (r) { return r.status === "Checked Out"; }).length;
+      var vipActive = activeBookings.filter(function (r) { return r.seatingType === "VIP"; }).length;
+      var activeSeats = activeBookings
+        .filter(function (r) { return r.seatingType !== "VIP"; })
         .reduce(function (acc, r) { return acc + (r.pax || 0); }, 0);
+      var openSeats = Math.max(0, 100 - activeSeats);
 
       document.getElementById("report-kpis").innerHTML =
-        '<div class="kpi"><small>Total Reservations</small><strong>' + totalBookings + ' Bookings</strong><span>' + Math.max(0, totalBookings - vipCount) + ' Standard | ' + vipCount + ' VIP Room</span></div>' +
-        '<div class="kpi"><small>Seat Utilisation</small><strong>' + activeSeats + ' / 100 Seats</strong><span>Live Standard Seating</span></div>' +
+        '<div class="kpi"><small>Total Reservations</small><strong>' + totalBookings + ' Bookings</strong><span>' + activeBookings.length + ' Active | ' + checkedOutCount + ' Checked Out</span></div>' +
+        '<div class="kpi"><small>Seat Utilisation (Live)</small><strong>' + activeSeats + ' / 100 Seats</strong><span>' + openSeats + ' Seats Open' + (vipActive ? ' &bull; VIP Occupied' : ' &bull; VIP Free') + '</span></div>' +
         '<div class="kpi"><small>Gross Daily Sales</small><strong>RM ' + gross.toFixed(2) + '</strong><span>' + state.orders.length + ' Orders Recorded</span></div>' +
         '<div class="kpi"><small>50% Deposits Verified</small><strong>RM ' + verifiedDep.toFixed(2) + '</strong><span>100% Reconciled</span></div>';
+
+      document.getElementById("active-tables-count").textContent = activeBookings.length + " Active Table" + (activeBookings.length === 1 ? "" : "s");
+      var activeBox = document.getElementById("report-active-tables");
+      if (!activeBookings.length) {
+        activeBox.innerHTML = '<div class="status-banner status-ok" style="margin:0;">All tables are currently free (0 / 100 standard seats occupied).</div>';
+      } else {
+        activeBox.innerHTML = '<div class="table-wrap" style="box-shadow:none;"><table>' +
+          '<thead><tr><th>Booking</th><th>Customer</th><th>Table / VIP</th><th>Pax</th><th>Meal Status</th><th>Action</th></tr></thead><tbody>' +
+          activeBookings.map(function (r) {
+            var ord = state.orders.find(function (o) { return o.bookingId === r.id; });
+            var mealBadge = !ord
+              ? '<span class="badge badge-gray">Table Only</span>'
+              : (ord.status === "Completed"
+                  ? '<span class="badge badge-green">Meal Completed</span>'
+                  : '<span class="badge badge-amber">' + esc(ord.status) + '</span>');
+            return '<tr>' +
+              '<td><strong>' + esc(r.id) + '</strong></td>' +
+              '<td>' + esc(r.name) + '</td>' +
+              '<td>' + esc(r.assignedTable) + '</td>' +
+              '<td><strong>' + r.pax + '</strong></td>' +
+              '<td>' + mealBadge + '</td>' +
+              '<td><button type="button" class="btn btn-primary btn-sm" onclick="app.adminCheckOutBooking(\'' + esc(r.id) + '\')">Check Out &amp; Free Seats</button></td>' +
+            '</tr>';
+          }).join("") +
+          '</tbody></table></div>';
+      }
 
       var counts = {};
       state.orders.forEach(function (o) {
@@ -2778,6 +2828,7 @@ tr:last-child td { border-bottom: none; }
       handleRegister: handleRegister,
       onAdminSelectRes: onAdminSelectRes,
       adminUpdateBooking: adminUpdateBooking,
+      adminCheckOutBooking: adminCheckOutBooking,
       adminLinkAddon: adminLinkAddon,
       adminEditMenuItem: adminEditMenuItem,
       adminClearMenuForm: adminClearMenuForm,
