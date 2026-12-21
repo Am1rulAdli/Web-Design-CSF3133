@@ -340,10 +340,13 @@
             st.reservations.unshift(newRes);
 
             if (data.items && data.items.length) {
+              var dNow = new Date();
+              var todayLocal = dNow.getFullYear() + "-" + String(dNow.getMonth() + 1).padStart(2, "0") + "-" + String(dNow.getDate()).padStart(2, "0");
               var newOrder = {
                 id: data.orderId || ("#ORD-" + (1001 + st.orders.length)),
                 bookingId: data.reference,
                 ownerEmail: (data.ownerEmail || "").toLowerCase(),
+                orderDate: data.rawDate || todayLocal,
                 table: (data.assignedTable || "Indoor T-04") + (data.seatingType === "VIP" ? " (" + newRes.pax + " Pax)" : ""),
                 arrivalTime: data.time,
                 alertTime: data.alertTime || "15 mins before arrival",

@@ -958,10 +958,51 @@ tr:last-child td { border-bottom: none; }
   .progress-step::before { display: none; }
 }
 
+.print-report-header {
+  display: none;
+  border-bottom: 2px solid var(--green-900);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+.print-report-header h2 { font-size: 1.25rem; color: var(--green-900); }
+.print-report-header p { font-size: 0.85rem; color: var(--muted); }
+
 @media print {
-  .topbar, .footer, .toast, .no-print, .container { display: none !important; }
-  .modal-backdrop { position: static; background: none; padding: 0; display: block !important; }
-  .modal { box-shadow: none; max-height: none; width: 100%; padding: 0; }
+  body { background: #FFFFFF !important; }
+  .topbar, .footer, .toast, .no-print { display: none !important; }
+  .modal-backdrop { display: none !important; }
+
+  /* Printing a specific open modal (Customer Receipt) */
+  body.print-modal .container { display: none !important; }
+  body.print-modal .modal-backdrop.open {
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  body.print-modal .modal-backdrop.open .modal {
+    box-shadow: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Printing Daily Sales Report */
+  body.print-report .container {
+    display: block !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+  body.print-report .print-report-header { display: block !important; }
+  body.print-report .page-head { display: none !important; }
+  body.print-report .card, body.print-report .kpi, body.print-report .table-wrap {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  body.print-report .grid-4 { grid-template-columns: repeat(4, 1fr) !important; gap: 10px !important; }
+  body.print-report .grid-2 { grid-template-columns: 1fr 1fr !important; gap: 14px !important; }
 }
 </style>
 </head>
@@ -1347,7 +1388,7 @@ tr:last-child td { border-bottom: none; }
 
       <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Print Receipt</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="app.printReceipt()">Print Receipt</button>
           <button type="button" class="btn btn-gold btn-sm" id="rcpt-pay-demo-btn" onclick="app.openDemoCheckout()">Demo 50% Deposit Checkout</button>
         </div>
         <div style="display:flex; gap:8px;">
@@ -1412,12 +1453,49 @@ tr:last-child td { border-bottom: none; }
       }
     } catch (e) {}
 
+    function getLocalDateISO(daysAhead) {
+      var d = new Date();
+      d.setDate(d.getDate() + (daysAhead || 0));
+      var y = d.getFullYear();
+      var m = String(d.getMonth() + 1).padStart(2, "0");
+      var day = String(d.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + day;
+    }
+
     function getNextValidDate(daysAhead) {
       var d = new Date();
       d.setDate(d.getDate() + (daysAhead || 1));
       if (d.getDay() === 5) d.setDate(d.getDate() + 1);
-      return d.toISOString().slice(0, 10);
+      var y = d.getFullYear();
+      var m = String(d.getMonth() + 1).padStart(2, "0");
+      var day = String(d.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + day;
     }
+
+    function getOrderDate(o) {
+      if (o.orderDate) return o.orderDate;
+      var res = (state.reservations || []).find(function (r) { return r.id === o.bookingId; });
+      if (res && res.date) return res.date;
+      return getLocalDateISO(0);
+    }
+
+    function printReceipt() {
+      document.body.classList.remove("print-report");
+      document.body.classList.add("print-modal");
+      window.print();
+    }
+
+    function printDailySales() {
+      renderReports();
+      document.body.classList.remove("print-modal");
+      document.body.classList.add("print-report");
+      window.print();
+    }
+
+    window.addEventListener("afterprint", function () {
+      document.body.classList.remove("print-modal");
+      document.body.classList.remove("print-report");
+    });
 
     function subtract15Mins(timeStr) {
       if (!timeStr) return "15 mins before arrival";
@@ -1578,8 +1656,20 @@ tr:last-child td { border-bottom: none; }
       syncChannel.onmessage = function () { syncFromStorage(true); };
     }
 
-    // Lightweight live fallback poll for file:// cross-tab reliability
-    window.setInterval(function () { syncFromStorage(true); }, 1000);
+    // Lightweight live fallback poll for file:// cross-tab reliability & midnight rollover
+    var activeLocalDate = getLocalDateISO(0);
+    window.setInterval(function () {
+      syncFromStorage(true);
+      var nowIso = getLocalDateISO(0);
+      if (nowIso !== activeLocalDate) {
+        var rep = document.getElementById("report-date");
+        if (rep && rep.value === activeLocalDate) {
+          rep.value = nowIso;
+          if (currentView === "admin-reports") renderReports();
+        }
+        activeLocalDate = nowIso;
+      }
+    }, 1000);
 
     function showToast(msg) {
       var el = document.getElementById("toast");
@@ -2718,15 +2808,46 @@ tr:last-child td { border-bottom: none; }
       showToast("Drinks ready for " + id + " — status: " + o.status);
     }
 
+    function setReportToday() {
+      var dateInput = document.getElementById("report-date");
+      if (dateInput) dateInput.value = getLocalDateISO(0);
+      renderReports();
+    }
+
     function renderReports() {
       if (!INCLUDE_ADMIN) return;
-      var gross = state.orders.reduce(function (acc, o) { return acc + orderTotal(o); }, 0);
-      var verifiedDep = state.orders.reduce(function (acc, o) { return acc + (o.depositPaid || 0); }, 0);
-      var totalBookings = state.reservations.length;
-      var activeBookings = state.reservations.filter(function (r) {
+      var todayIso = getLocalDateISO(0);
+      var dateInput = document.getElementById("report-date");
+      if (dateInput && !dateInput.value) dateInput.value = todayIso;
+      var selectedDate = (dateInput && dateInput.value) ? dateInput.value : todayIso;
+      var dateLabel = formatDateShort(selectedDate);
+      var isToday = selectedDate === todayIso;
+
+      var subEl = document.getElementById("report-subtitle");
+      if (subEl) {
+        subEl.textContent = isToday
+          ? "Live report for Today (" + dateLabel + "). Automatically resets to a clean sheet each new day."
+          : "Historical / scheduled report for " + dateLabel + ".";
+      }
+      var badgeEl = document.getElementById("report-date-badge");
+      if (badgeEl) badgeEl.textContent = dateLabel;
+      var printLine = document.getElementById("print-report-date-line");
+      if (printLine) printLine.textContent = "Report Date: " + dateLabel + "  |  Printed: " + new Date().toLocaleString("en-GB");
+
+      var dayReservations = state.reservations.filter(function (r) {
+        return (r.date || todayIso) === selectedDate;
+      });
+      var dayOrders = state.orders.filter(function (o) {
+        return getOrderDate(o) === selectedDate;
+      });
+
+      var gross = dayOrders.reduce(function (acc, o) { return acc + orderTotal(o); }, 0);
+      var verifiedDep = dayOrders.reduce(function (acc, o) { return acc + (o.depositPaid || 0); }, 0);
+      var totalBookings = dayReservations.length;
+      var activeBookings = dayReservations.filter(function (r) {
         return r.status !== "Cancelled" && r.status !== "Checked Out";
       });
-      var checkedOutCount = state.reservations.filter(function (r) { return r.status === "Checked Out"; }).length;
+      var checkedOutCount = dayReservations.filter(function (r) { return r.status === "Checked Out"; }).length;
       var vipActive = activeBookings.filter(function (r) { return r.seatingType === "VIP"; }).length;
       var activeSeats = activeBookings
         .filter(function (r) { return r.seatingType !== "VIP"; })
@@ -2735,19 +2856,19 @@ tr:last-child td { border-bottom: none; }
 
       document.getElementById("report-kpis").innerHTML =
         '<div class="kpi"><small>Total Reservations</small><strong>' + totalBookings + ' Bookings</strong><span>' + activeBookings.length + ' Active | ' + checkedOutCount + ' Checked Out</span></div>' +
-        '<div class="kpi"><small>Seat Utilisation (Live)</small><strong>' + activeSeats + ' / 100 Seats</strong><span>' + openSeats + ' Seats Open' + (vipActive ? ' &bull; VIP Occupied' : ' &bull; VIP Free') + '</span></div>' +
-        '<div class="kpi"><small>Gross Daily Sales</small><strong>RM ' + gross.toFixed(2) + '</strong><span>' + state.orders.length + ' Orders Recorded</span></div>' +
+        '<div class="kpi"><small>Seat Utilisation</small><strong>' + activeSeats + ' / 100 Seats</strong><span>' + openSeats + ' Seats Open' + (vipActive ? ' &bull; VIP Occupied' : ' &bull; VIP Free') + '</span></div>' +
+        '<div class="kpi"><small>Gross Daily Sales</small><strong>RM ' + gross.toFixed(2) + '</strong><span>' + dayOrders.length + ' Order' + (dayOrders.length === 1 ? '' : 's') + ' on ' + esc(dateLabel) + '</span></div>' +
         '<div class="kpi"><small>50% Deposits Verified</small><strong>RM ' + verifiedDep.toFixed(2) + '</strong><span>100% Reconciled</span></div>';
 
       document.getElementById("active-tables-count").textContent = activeBookings.length + " Active Table" + (activeBookings.length === 1 ? "" : "s");
       var activeBox = document.getElementById("report-active-tables");
       if (!activeBookings.length) {
-        activeBox.innerHTML = '<div class="status-banner status-ok" style="margin:0;">All tables are currently free (0 / 100 standard seats occupied).</div>';
+        activeBox.innerHTML = '<div class="status-banner status-ok" style="margin:0;">All tables are currently free on ' + esc(dateLabel) + ' (0 / 100 standard seats occupied).</div>';
       } else {
         activeBox.innerHTML = '<div class="table-wrap" style="box-shadow:none;"><table>' +
           '<thead><tr><th>Booking</th><th>Customer</th><th>Table / VIP</th><th>Pax</th><th>Meal Status</th><th>Action</th></tr></thead><tbody>' +
           activeBookings.map(function (r) {
-            var ord = state.orders.find(function (o) { return o.bookingId === r.id; });
+            var ord = dayOrders.find(function (o) { return o.bookingId === r.id; });
             var mealBadge = !ord
               ? '<span class="badge badge-gray">Table Only</span>'
               : (ord.status === "Completed"
@@ -2766,7 +2887,7 @@ tr:last-child td { border-bottom: none; }
       }
 
       var counts = {};
-      state.orders.forEach(function (o) {
+      dayOrders.forEach(function (o) {
         (o.items || []).concat(o.addons || []).forEach(function (it) {
           counts[it.name] = (counts[it.name] || 0) + (it.qty || 0);
         });
@@ -2776,7 +2897,7 @@ tr:last-child td { border-bottom: none; }
         .slice(0, 6);
 
       if (!topItems.length) {
-        document.getElementById("report-bars").innerHTML = '<p class="cart-empty">No orders recorded yet today.</p>';
+        document.getElementById("report-bars").innerHTML = '<p class="cart-empty">No orders recorded for ' + esc(dateLabel) + '.</p>';
       } else {
         var maxCount = topItems[0].count || 1;
         document.getElementById("report-bars").innerHTML = topItems.map(function (t) {
@@ -2786,10 +2907,10 @@ tr:last-child td { border-bottom: none; }
         }).join("");
       }
 
-      if (!state.orders.length) {
-        document.getElementById("report-orders-tbody").innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No orders recorded yet.</td></tr>';
+      if (!dayOrders.length) {
+        document.getElementById("report-orders-tbody").innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No orders recorded for ' + esc(dateLabel) + '.</td></tr>';
       } else {
-        document.getElementById("report-orders-tbody").innerHTML = state.orders.map(function (o) {
+        document.getElementById("report-orders-tbody").innerHTML = dayOrders.map(function (o) {
           var tot = orderTotal(o);
           var dep = o.depositPaid || (tot * 0.5);
           return '<tr><td><strong>' + esc(o.id) + '</strong></td><td>' + esc(o.table) + '</td><td>RM ' + tot.toFixed(2) + '</td><td>RM ' + dep.toFixed(2) + '</td>' +
@@ -2817,6 +2938,10 @@ tr:last-child td { border-bottom: none; }
       resetReservationForm: resetReservationForm,
       openReceipt: openReceipt,
       closeReceipt: closeReceipt,
+      printReceipt: printReceipt,
+      printDailySales: printDailySales,
+      renderReports: renderReports,
+      setReportToday: setReportToday,
       openDemoCheckout: openDemoCheckout,
       setActivityTab: setActivityTab,
       cancelBooking: cancelBooking,
@@ -2842,6 +2967,8 @@ tr:last-child td { border-bottom: none; }
     /* Boot */
     document.getElementById("hero-food-img").src = SPREAD_IMG;
     document.getElementById("res-date").value = getNextValidDate(1);
+    var repDate = document.getElementById("report-date");
+    if (repDate) repDate.value = getLocalDateISO(0);
     renderUserPill();
     prefillUser();
     renderHomeHighlights();
