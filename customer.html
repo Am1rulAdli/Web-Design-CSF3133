@@ -1275,7 +1275,10 @@ tr:last-child td { border-bottom: none; }
           <p class="hint" style="margin-bottom:14px;">Your account is kept private to your customer session.</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <button type="button" class="btn btn-gold" style="flex:1;" onclick="app.showAuthPanel('register')">Create Account +</button>
-            <button type="button" class="btn btn-danger" style="flex:1;" onclick="app.signOut()">Sign Out</button>
+            <button type="button" class="btn btn-outline" style="flex:1;" onclick="app.signOut()">Sign Out</button>
+          </div>
+          <div style="margin-top:10px;">
+            <button type="button" class="btn btn-danger btn-full btn-sm" onclick="app.openDeleteAccountModal()">Delete My Account</button>
           </div>
           <div class="saved-accounts-box" id="profile-other-accounts" style="display:none;"></div>
         </div>
@@ -1414,6 +1417,26 @@ tr:last-child td { border-bottom: none; }
       <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
         <button type="button" class="btn btn-outline" onclick="app.closeTableConfirm()">Cancel / Edit</button>
         <button type="button" class="btn btn-primary" onclick="app.confirmTableOnlyBooking()">Confirm Table Booking</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DELETE ACCOUNT CONFIRMATION MODAL ==================== -->
+  <div class="modal-backdrop" id="delete-account-modal" role="dialog" aria-modal="true" aria-labelledby="delete-acct-title" onclick="if(event.target===this) app.closeDeleteAccountModal()">
+    <div class="modal" style="max-width:460px;">
+      <div class="receipt-head" style="border-bottom-color:var(--red-700); margin-bottom:12px;">
+        <div>
+          <h2 id="delete-acct-title" style="font-size:1.1rem;color:var(--red-700);">Delete Your Account?</h2>
+          <p style="font-size:0.8rem;color:var(--muted);" id="delete-acct-identity"></p>
+        </div>
+        <span class="badge badge-red">PERMANENT</span>
+      </div>
+      <div class="status-banner status-err" style="margin-top:0;">
+        Deleting your account will permanently erase your profile, all of your table reservations, and all of your food orders. You will need to register a new account to sign in again.
+      </div>
+      <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="app.closeDeleteAccountModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" style="background:var(--red-700);color:#FFFFFF;border-color:var(--red-700);" onclick="app.confirmDeleteAccount()">Yes, Delete Permanently</button>
       </div>
     </div>
   </div>
@@ -1842,6 +1865,77 @@ tr:last-child td { border-bottom: none; }
       } else {
         showAuthPanel("login");
       }
+    }
+
+    function openDeleteAccountModal() {
+      if (!auth.currentUser) return;
+      document.getElementById("delete-acct-identity").textContent =
+        auth.currentUser.name + " (" + auth.currentUser.email + ")";
+      document.getElementById("delete-account-modal").classList.add("open");
+    }
+
+    function closeDeleteAccountModal() {
+      document.getElementById("delete-account-modal").classList.remove("open");
+    }
+
+    function confirmDeleteAccount() {
+      if (!auth.currentUser) return;
+      var targetEmail = auth.currentUser.email.toLowerCase();
+      var targetRole = auth.currentUser.role || "customer";
+
+      // 1. Permanently remove account credentials from saved accounts
+      auth.accounts = (auth.accounts || []).filter(function (a) {
+        return !(a.email.toLowerCase() === targetEmail && (a.role || "customer") === targetRole);
+      });
+      auth.currentUser = null;
+      saveAuth();
+
+      // 2. Permanently erase all reservations and food orders owned by this account
+      if (targetRole === "customer") {
+        state.reservations = (state.reservations || []).filter(function (r) {
+          return (r.ownerEmail || "").toLowerCase() !== targetEmail;
+        });
+        state.orders = (state.orders || []).filter(function (o) {
+          return (o.ownerEmail || "").toLowerCase() !== targetEmail;
+        });
+        saveState(state, "Customer account data deleted");
+      }
+
+      // 3. Clear local cart, drafts, and form fields
+      cart = {};
+      cartNotes = {};
+      draftBooking = null;
+      try { window.sessionStorage.removeItem("hijayuDemoCheckout"); } catch (e) {}
+      var n = document.getElementById("res-name");
+      var p = document.getElementById("res-phone");
+      if (n) n.value = "";
+      if (p) p.value = "";
+
+      if (INCLUDE_ADMIN && portalMode === "admin") {
+        portalMode = "customer";
+        var navCust = document.getElementById("nav-customer");
+        var navAdm = document.getElementById("nav-admin");
+        var btnC = document.getElementById("mode-customer-btn");
+        var btnA = document.getElementById("mode-admin-btn");
+        if (navCust) navCust.style.display = "flex";
+        if (navAdm) navAdm.style.display = "none";
+        if (btnC) btnC.classList.add("active");
+        if (btnA) btnA.classList.remove("active");
+      }
+
+      closeDeleteAccountModal();
+      renderUserPill();
+      renderCart();
+      renderMenu();
+      updateKdsBadge();
+      document.getElementById("login-email").value = "";
+      document.getElementById("login-pass").value = "";
+      document.getElementById("login-error").style.display = "none";
+      var noticeEl = document.getElementById("login-notice");
+      noticeEl.textContent = "Your account and all of your data have been permanently deleted. Register a new account to sign in.";
+      noticeEl.style.display = "block";
+      showAuthPanel("login");
+      showToast("Account and all data permanently deleted.");
     }
 
     function signOut() {
@@ -2947,6 +3041,9 @@ tr:last-child td { border-bottom: none; }
       cancelBooking: cancelBooking,
       showAuthPanel: showAuthPanel,
       selectExistingAccount: selectExistingAccount,
+      openDeleteAccountModal: openDeleteAccountModal,
+      closeDeleteAccountModal: closeDeleteAccountModal,
+      confirmDeleteAccount: confirmDeleteAccount,
       signOut: signOut,
       setLoginRole: setLoginRole,
       handleLogin: handleLogin,
