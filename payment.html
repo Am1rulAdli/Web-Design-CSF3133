@@ -227,7 +227,8 @@
 
   <script>
     (function () {
-      var STORAGE_KEY = "hijayu_cafe_state_v2";
+      var STORAGE_KEY = "hijayu_cafe_state_v3";
+      var CHANNEL_NAME = "hijayu_cafe_live_sync";
       var raw = window.sessionStorage.getItem("hijayuDemoCheckout");
       var err = document.getElementById("checkout-error");
       var data = null;
@@ -268,6 +269,14 @@
           var li = document.createElement("li");
           var left = document.createElement("span");
           left.textContent = item.quantity + "x " + item.name;
+          if (item.note) {
+            var noteEl = document.createElement("small");
+            noteEl.style.display = "block";
+            noteEl.style.color = "#B45309";
+            noteEl.style.fontWeight = "600";
+            noteEl.textContent = "Note: " + item.note;
+            left.appendChild(noteEl);
+          }
           var right = document.createElement("strong");
           right.textContent = "RM " + (item.quantity * item.price).toFixed(2);
           li.appendChild(left);
@@ -298,7 +307,14 @@
               res.depositStatus = "Verified";
               res.status = "Confirmed";
             }
+            st.updatedAt = Date.now();
+            st.lastEvent = "50% deposit verified for " + data.reference;
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+            if (typeof BroadcastChannel !== "undefined") {
+              var ch = new BroadcastChannel(CHANNEL_NAME);
+              ch.postMessage({ updatedAt: st.updatedAt, eventText: st.lastEvent });
+              ch.close();
+            }
           }
         } catch (e) {}
 
