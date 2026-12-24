@@ -854,6 +854,14 @@ tr:last-child td { border-bottom: none; }
   margin-bottom: 16px;
   font-size: 0.9rem;
 }
+.kds-alert.urgent {
+  background: #7F1D1D;
+  border-left-color: #F59E0B;
+}
+.kds-alert.clear {
+  background: var(--green-800);
+  border-left-color: var(--green-500);
+}
 .kds-col-head {
   background: var(--green-800);
   color: #FFFFFF;
@@ -1538,10 +1546,32 @@ tr:last-child td { border-bottom: none; }
     }
 
     function getOrderDate(o) {
+      if (o.paidDate) return o.paidDate;
       if (o.orderDate) return o.orderDate;
       var res = (state.reservations || []).find(function (r) { return r.id === o.bookingId; });
+      if (res && res.bookedDate) return res.bookedDate;
       if (res && res.date) return res.date;
       return getLocalDateISO(0);
+    }
+
+    function getOrderDiningDate(o) {
+      if (o.reservationDate) return o.reservationDate;
+      var res = (state.reservations || []).find(function (r) { return r.id === o.bookingId; });
+      if (res && res.date) return res.date;
+      return o.orderDate || getLocalDateISO(0);
+    }
+
+    function parseArrivalDateTime(dateIso, timeStr) {
+      if (!dateIso || !timeStr) return null;
+      var dp = dateIso.split("-");
+      var tm = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (dp.length !== 3 || !tm) return null;
+      var h = parseInt(tm[1], 10);
+      var min = parseInt(tm[2], 10);
+      var mer = tm[3].toUpperCase();
+      if (mer === "PM" && h !== 12) h += 12;
+      if (mer === "AM" && h === 12) h = 0;
+      return new Date(Number(dp[0]), Number(dp[1]) - 1, Number(dp[2]), h, min, 0, 0);
     }
 
     /* [NOTE: RECEIPT & PRINT] Separate print CSS modes so Daily Sales never prints hidden modals */
@@ -1724,10 +1754,15 @@ tr:last-child td { border-bottom: none; }
       syncChannel.onmessage = function () { syncFromStorage(true); };
     }
 
-    // Lightweight live fallback poll for file:// cross-tab reliability & midnight rollover
+    // Lightweight live fallback poll for file:// cross-tab reliability, midnight rollover & KDS alert clock
     var activeLocalDate = getLocalDateISO(0);
+    var kdsTick = 0;
     window.setInterval(function () {
       syncFromStorage(true);
+      kdsTick++;
+      if (INCLUDE_ADMIN && currentView === "admin-kds" && kdsTick % 15 === 0) {
+        renderKDS();
+      }
       var nowIso = getLocalDateISO(0);
       if (nowIso !== activeLocalDate) {
         var rep = document.getElementById("report-date");
@@ -1786,6 +1821,7 @@ tr:last-child td { border-bottom: none; }
     }
 
     function go(viewId) {
+      syncFromStorage(false);
       currentView = viewId;
       var views = document.querySelectorAll(".view");
       views.forEach(function (v) { v.classList.toggle("active", v.id === "view-" + viewId); });
@@ -2337,6 +2373,7 @@ tr:last-child td { border-bottom: none; }
       var resRecord = {
         id: bookingId,
         ownerEmail: auth.currentUser ? auth.currentUser.email.toLowerCase() : "",
+        bookedDate: getLocalDateISO(0),
         name: draftBooking.name,
         phone: draftBooking.phone,
         date: draftBooking.date,
@@ -2847,21 +2884,60 @@ tr:last-child td { border-bottom: none; }
     }
 
     /* [NOTE: KITCHEN & BARISTA KDS] Splits orders into Kitchen (Food) & Barista (Drinks) columns.
-       Drinks-only orders get Start Preparing -> Drinks Ready -> Complete Order right on Barista side. */
+       Smart 15-Min Pre-Arrival Alert sorts Pending orders by soonest arrival date/time,
+       only raises START PREPARING NOW within 15 mins of arrival, and clears once staff begin preparing. */
     function renderKDS() {
       if (!INCLUDE_ADMIN) return;
       var active = state.orders.filter(function (o) { return o.status !== "Completed"; });
-      var top = active[0];
+      var pending = active.filter(function (o) { return o.status === "Pending"; });
+      var now = new Date();
+      var todayIso = getLocalDateISO(0);
+
+      pending.sort(function (a, b) {
+        var da = parseArrivalDateTime(getOrderDiningDate(a), a.arrivalTime);
+        var db = parseArrivalDateTime(getOrderDiningDate(b), b.arrivalTime);
+        return (da ? da.getTime() : 9e15) - (db ? db.getTime() : 9e15);
+      });
+
       var banner = document.getElementById("kds-alert-banner");
-      banner.innerHTML = top
-        ? '<span><strong>[!] 15-MIN PRE-ARRIVAL ALERT:</strong> ' + esc(top.id) + ' (' + esc(top.table) + ', Arrival ' + esc(top.arrivalTime) + ') &mdash; START COOKING NOW</span><span>Alert: ' + esc(top.alertTime) + '</span>'
-        : '<span>All active kitchen &amp; barista orders are completed.</span><span>0 Active</span>';
+      banner.className = "kds-alert";
+      if (!active.length) {
+        banner.classList.add("clear");
+        banner.innerHTML = '<span>All kitchen &amp; barista orders are completed.</span><span>0 Active</span>';
+      } else if (!pending.length) {
+        banner.classList.add("clear");
+        banner.innerHTML = '<span><strong>[OK] No Pending Alerts:</strong> ' + active.length + ' active order' + (active.length === 1 ? '' : 's') + ' already Preparing or Ready to Serve.</span><span>All Handled</span>';
+      } else {
+        var nextOrd = pending[0];
+        var nextDate = getOrderDiningDate(nextOrd);
+        var arrDt = parseArrivalDateTime(nextDate, nextOrd.arrivalTime);
+        var minsUntil = arrDt ? Math.round((arrDt.getTime() - now.getTime()) / 60000) : null;
+        var hasFood = (nextOrd.items || []).concat(nextOrd.addons || []).some(function (i) { return i.category !== "Drinks"; });
+        var actionVerb = hasFood ? "START COOKING NOW" : "PREPARE DRINKS NOW";
+        var alertLabel = nextOrd.alertTime || subtract15Mins(nextOrd.arrivalTime);
+
+        if (minsUntil !== null && minsUntil <= 15) {
+          banner.classList.add("urgent");
+          var timingText = minsUntil <= 0 ? "Arrival due now" : ("Arriving in " + minsUntil + " min" + (minsUntil === 1 ? "" : "s"));
+          banner.innerHTML = '<span><strong>[!] 15-MIN PRE-ARRIVAL ALERT:</strong> ' + esc(nextOrd.id) + ' (' + esc(nextOrd.table) + ', ' + esc(nextOrd.arrivalTime) + ') &mdash; ' + actionVerb + '</span><span>' + timingText + ' &bull; Alert: ' + esc(alertLabel) + '</span>';
+        } else if (nextDate === todayIso && minsUntil !== null) {
+          var hrs = Math.floor(minsUntil / 60);
+          var rem = minsUntil % 60;
+          var inStr = (hrs > 0 ? hrs + "h " : "") + rem + "m";
+          banner.innerHTML = '<span><strong>15-MIN PRE-ARRIVAL ALERT SCHEDULED:</strong> ' + esc(nextOrd.id) + ' (' + esc(nextOrd.table) + ', Today ' + esc(nextOrd.arrivalTime) + ')</span><span>Alert at ' + esc(alertLabel) + ' (arrival in ' + inStr + ')</span>';
+        } else {
+          banner.innerHTML = '<span><strong>UPCOMING PRE-ORDER ALERT:</strong> ' + esc(nextOrd.id) + ' (' + esc(nextOrd.table) + ', ' + esc(formatDateShort(nextDate)) + ' at ' + esc(nextOrd.arrivalTime) + ')</span><span>Alert at ' + esc(alertLabel) + '</span>';
+        }
+      }
 
       var foodBox = document.getElementById("kds-food-list");
       var drinkBox = document.getElementById("kds-drink-list");
       var foodHtml = [], drinkHtml = [];
 
       active.forEach(function (o) {
+        var diningDate = getOrderDiningDate(o);
+        var diningShort = diningDate === todayIso ? "Today" : formatDateShort(diningDate);
+        var alertLabel = o.alertTime || subtract15Mins(o.arrivalTime);
         var foodItems = o.items.filter(function (i) { return i.category !== "Drinks"; });
         var foodAddons = (o.addons || []).filter(function (i) { return i.category !== "Drinks"; });
         var drinkItems = o.items.filter(function (i) { return i.category === "Drinks"; });
@@ -2872,7 +2948,7 @@ tr:last-child td { border-bottom: none; }
         if (foodItems.length || foodAddons.length) {
           foodHtml.push(
             '<div class="ticket ' + cls + '">' +
-              '<div class="ticket-head"><span>' + esc(o.id) + ' &bull; ' + esc(o.table) + ' &bull; ' + esc(o.alertTime) + '</span><span class="badge ' + statusBadgeCls + '">' + esc(o.status) + '</span></div>' +
+              '<div class="ticket-head"><span>' + esc(o.id) + ' &bull; ' + esc(o.table) + ' &bull; ' + esc(diningShort) + ' (Alert ' + esc(alertLabel) + ')</span><span class="badge ' + statusBadgeCls + '">' + esc(o.status) + '</span></div>' +
               '<ul class="ticket-items">' + foodItems.map(function (i) {
                 return '<li>&bull; <strong>' + i.qty + 'x</strong> ' + esc(i.name) +
                   (i.note ? '<span class="ticket-item-note">Note: ' + esc(i.note) + '</span>' : '') + '</li>';
@@ -2989,7 +3065,7 @@ tr:last-child td { border-bottom: none; }
       if (printLine) printLine.textContent = "Report Date: " + dateLabel + "  |  Printed: " + new Date().toLocaleString("en-GB");
 
       var dayReservations = state.reservations.filter(function (r) {
-        return (r.date || todayIso) === selectedDate;
+        return (r.bookedDate || r.date || todayIso) === selectedDate || (r.date || todayIso) === selectedDate;
       });
       var dayOrders = state.orders.filter(function (o) {
         return getOrderDate(o) === selectedDate;
@@ -3062,12 +3138,24 @@ tr:last-child td { border-bottom: none; }
       }
 
       if (!dayOrders.length) {
-        document.getElementById("report-orders-tbody").innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No orders recorded for ' + esc(dateLabel) + '.</td></tr>';
+        var otherDates = [];
+        state.orders.forEach(function (o) {
+          var d = getOrderDate(o);
+          if (d && d !== selectedDate && otherDates.indexOf(d) === -1) otherDates.push(d);
+        });
+        var hintBtns = otherDates.length
+          ? '<div style="margin-top:8px;">Orders exist on: ' + otherDates.slice(0, 4).map(function (d) {
+              return '<button type="button" class="btn btn-outline btn-sm" style="margin:2px;" onclick="document.getElementById(\'report-date\').value=\'' + esc(d) + '\'; app.renderReports();">' + esc(formatDateShort(d)) + '</button>';
+            }).join("") + '</div>'
+          : '';
+        document.getElementById("report-orders-tbody").innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">No orders paid on ' + esc(dateLabel) + '.' + hintBtns + '</td></tr>';
       } else {
         document.getElementById("report-orders-tbody").innerHTML = dayOrders.map(function (o) {
           var tot = orderTotal(o);
           var dep = o.depositPaid || (tot * 0.5);
-          return '<tr><td><strong>' + esc(o.id) + '</strong></td><td>' + esc(o.table) + '</td><td>RM ' + tot.toFixed(2) + '</td><td>RM ' + dep.toFixed(2) + '</td>' +
+          var dineDate = getOrderDiningDate(o);
+          var dineTag = (dineDate && dineDate !== selectedDate) ? '<div style="font-size:0.75rem;color:var(--muted);">Dining: ' + esc(formatDateShort(dineDate)) + '</div>' : '';
+          return '<tr><td><strong>' + esc(o.id) + '</strong></td><td>' + esc(o.table) + dineTag + '</td><td>RM ' + tot.toFixed(2) + '</td><td>RM ' + dep.toFixed(2) + '</td>' +
             '<td><span class="badge ' + (o.status === "Pending" ? "badge-amber" : "badge-green") + '">' + esc(o.status) + '</span></td></tr>';
         }).join("");
       }

@@ -336,14 +336,18 @@
           st.reservations = st.reservations || [];
           st.orders = st.orders || [];
 
+          var dNow = new Date();
+          var todayLocal = dNow.getFullYear() + "-" + String(dNow.getMonth() + 1).padStart(2, "0") + "-" + String(dNow.getDate()).padStart(2, "0");
+
           var existingRes = st.reservations.find(function (r) { return r.id === data.reference; });
           if (data.isNewBooking && !existingRes) {
             var newRes = {
               id: data.reference,
               ownerEmail: (data.ownerEmail || "").toLowerCase(),
+              bookedDate: todayLocal,
               name: data.name,
               phone: data.phone || "",
-              date: data.rawDate || data.date,
+              date: data.rawDate || todayLocal,
               time: data.time,
               pax: data.pax || parseInt(data.guests, 10) || 2,
               seatingType: data.seatingType || "Standard",
@@ -357,13 +361,13 @@
             st.reservations.unshift(newRes);
 
             if (data.items && data.items.length) {
-              var dNow = new Date();
-              var todayLocal = dNow.getFullYear() + "-" + String(dNow.getMonth() + 1).padStart(2, "0") + "-" + String(dNow.getDate()).padStart(2, "0");
               var newOrder = {
                 id: data.orderId || ("#ORD-" + (1001 + st.orders.length)),
                 bookingId: data.reference,
                 ownerEmail: (data.ownerEmail || "").toLowerCase(),
-                orderDate: data.rawDate || todayLocal,
+                paidDate: todayLocal,
+                reservationDate: data.rawDate || todayLocal,
+                orderDate: todayLocal,
                 table: (data.assignedTable || "Indoor T-04") + (data.seatingType === "VIP" ? " (" + newRes.pax + " Pax)" : ""),
                 arrivalTime: data.time,
                 alertTime: data.alertTime || "15 mins before arrival",
@@ -388,6 +392,8 @@
           } else if (existingRes) {
             existingRes.depositStatus = "Verified";
             existingRes.status = "Confirmed";
+            var linkedOrd = st.orders.find(function (o) { return o.bookingId === existingRes.id; });
+            if (linkedOrd && !linkedOrd.paidDate) linkedOrd.paidDate = todayLocal;
           }
 
           st.updatedAt = Date.now();
