@@ -15,6 +15,7 @@
   - [NOTE: LIVE SYNC]                  -> HOW LIVE SYNC WORKS (localStorage + BroadcastChannel + storage event + 1s poll)
   - [NOTE: 50% DEPOSIT CHECKOUT]       -> Sends pending order via sessionStorage -> payment.html (saved ONLY after Pay)
   - [NOTE: RECEIPT & PRINT]            -> Printable Confirmation Receipt (Fig 4.6) & Daily Sales Report (Fig 4.9)
+  - [NOTE: STAFF AVAILABILITY & APPROVAL] -> Live On-Duty/Off-Duty status + Staff approval before 50% deposit & KDS
   - [NOTE: ADMIN BOOKINGS & CRUD]      -> Deposit verify, table assign, Add-On linker, Menu CRUD (UC6/UC7)
   - [NOTE: KITCHEN & BARISTA KDS]      -> Dual-station Food/Drinks queue & Start Preparing -> Live Sync (UC7)
   - [NOTE: DAILY SALES & SEAT CHECKOUT]-> Date-filtered sales, Active Tables Check-Out & Print PDF
@@ -220,6 +221,11 @@ a:hover { text-decoration: underline; }
   font-size: 0.76rem;
   font-weight: 700;
 }
+.live-indicator.off-duty {
+  background: var(--red-50);
+  color: var(--red-700);
+  border-color: #FECACA;
+}
 .live-dot {
   width: 8px;
   height: 8px;
@@ -227,6 +233,37 @@ a:hover { text-decoration: underline; }
   background: var(--green-500);
   animation: pulseDot 1.6s infinite;
 }
+.live-indicator.off-duty .live-dot {
+  background: var(--red-700);
+  animation: none;
+}
+.staff-duty-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-radius: var(--radius);
+  border: 1.5px solid #86EFAC;
+  background: linear-gradient(90deg, #F0FDF4 0%, #FFFFFF 65%);
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.staff-duty-bar.off-duty {
+  border-color: #FECACA;
+  background: linear-gradient(90deg, #FEF2F2 0%, #FFFFFF 65%);
+}
+.req-card {
+  border: 1.5px solid #FDE68A;
+  background: #FFFDF7;
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.req-card:last-child { margin-bottom: 0; }
+.req-card.approved { border-color: var(--green-500); background: #F6FDF8; }
+.req-card.declined { border-color: #FECACA; background: #FEF2F2; }
 @keyframes pulseDot {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(1.25); }
@@ -1055,8 +1092,8 @@ tr:last-child td { border-bottom: none; }
       </nav>
       
       <nav class="nav-links" id="nav-admin" style="display:none" aria-label="Admin Navigation">
-        <button type="button" class="nav-btn active" data-view="admin-manage" onclick="app.go('admin-manage')">Bookings &amp; Menu</button>
-        <button type="button" class="nav-btn" data-view="admin-kds" onclick="app.go('admin-kds')">Kitchen &amp; Barista <span class="cart-badge-pill" id="kds-count-badge">2</span></button>
+        <button type="button" class="nav-btn active" data-view="admin-manage" onclick="app.go('admin-manage')">Bookings &amp; Menu <span class="cart-badge-pill" id="req-count-badge" style="display:none;">0</span></button>
+        <button type="button" class="nav-btn" data-view="admin-kds" onclick="app.go('admin-kds')">Kitchen &amp; Barista <span class="cart-badge-pill" id="kds-count-badge">0</span></button>
         <button type="button" class="nav-btn" data-view="admin-reports" onclick="app.go('admin-reports')">Daily Sales</button>
       </nav>
     
@@ -1080,11 +1117,12 @@ tr:last-child td { border-bottom: none; }
         <div>
           <span class="hero-tag">Kg. Sepetir Rendang &bull; Near UMT &amp; UniSZA</span>
           <h1>Book Your Table &amp; Pre-Order Ahead</h1>
-          <p>Reserve a 4-seater table or our Private VIP Room, pre-order Hijayu signature dishes with a 50% deposit, and skip peak-hour waiting.</p>
+          <p>Reserve a 4-seater table or our Private VIP Room, request staff-approved food pre-orders with a 50% deposit, and skip peak-hour waiting.</p>
           <div class="hero-actions">
             <button type="button" class="btn btn-gold" onclick="app.go('reserve')">Reserve a Table</button>
             <button type="button" class="btn btn-outline" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35);" onclick="app.go('menu')">Browse Menu</button>
           </div>
+          <div id="staff-status-banner-home" style="margin-top:12px;"></div>
         </div>
         <img id="hero-food-img" alt="Hijayu Cafe signature green fried rice, siakap green curry, wings, and pandan drinks">
       </div>
@@ -1120,9 +1158,11 @@ tr:last-child td { border-bottom: none; }
       <div class="page-head">
         <div>
           <h1>Digital Menu &amp; Pre-Order</h1>
-          <p>Pick your dishes, add a custom note on any dish, and view your automatic 50% booking deposit.</p>
+          <p>Pick your dishes, add a custom note on any dish, and request staff approval before paying the 50% deposit.</p>
         </div>
+        <div id="staff-status-pill-menu"></div>
       </div>
+      <div id="staff-status-banner-menu"></div>
 
       <div class="layout-sidebar">
         <div>
@@ -1152,7 +1192,8 @@ tr:last-child td { border-bottom: none; }
           <div class="alert-pill" id="cart-alert-time">Kitchen starts cooking 15 mins before your arrival time.</div>
 
           <div style="display:grid; gap:8px;">
-            <button type="button" class="btn btn-gold btn-full" id="confirm-preorder-btn" onclick="app.confirmPreOrder()">Proceed to 50% Deposit Payment &rarr;</button>
+            <button type="button" class="btn btn-gold btn-full" id="confirm-preorder-btn" onclick="app.confirmPreOrder()">Request Staff Approval &rarr;</button>
+            <p class="hint" style="margin:0; text-align:center;" id="cart-approval-hint">Staff confirm availability first before you pay the 50% deposit.</p>
             <button type="button" class="btn btn-outline btn-sm btn-full" onclick="app.clearCart()">Clear Cart</button>
           </div>
         </aside>
@@ -1167,6 +1208,7 @@ tr:last-child td { border-bottom: none; }
           <h1>Reserve a Table or VIP Room</h1>
           <p>Quick booking with live availability check and automatic VIP rule validation.</p>
         </div>
+        <div id="staff-status-pill-reserve"></div>
       </div>
 
       <div class="layout-sidebar">
@@ -1424,6 +1466,32 @@ tr:last-child td { border-bottom: none; }
         </div>
       </div>
 
+      <!-- [NOTE: STAFF AVAILABILITY & APPROVAL] Live Staff On-Duty / Off-Duty toggle + Incoming Pre-Order Approval Queue -->
+      <div class="staff-duty-bar" id="admin-duty-bar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span class="live-indicator" id="admin-duty-pill"><span class="live-dot"></span> ON DUTY</span>
+          <div>
+            <strong style="color:var(--green-900); display:block; font-size:0.94rem;" id="admin-duty-title">Staff On Duty &mdash; Accepting Pre-Order Requests</strong>
+            <span class="hint" style="margin:0;" id="admin-duty-sub">Customers see this status live before requesting a pre-order.</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input type="text" id="admin-duty-note" class="input" style="width:230px; padding:6px 10px; font-size:0.84rem;" maxlength="90" placeholder="Optional note (e.g. Kitchen busy)">
+          <button type="button" class="btn btn-danger btn-sm" id="admin-duty-toggle-btn" onclick="app.toggleStaffAvailability()">Set Off Duty</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+          <div>
+            <div class="card-title" style="margin-bottom:2px;">0. Pre-Order Approval Queue (Staff Availability Check)</div>
+            <p class="hint" style="margin:0;">Approve or decline customer pre-orders before they pay the 50% deposit or enter the Kitchen Queue.</p>
+          </div>
+          <span class="badge badge-amber" id="admin-pending-req-badge">0 Pending</span>
+        </div>
+        <div id="admin-preorder-requests"></div>
+      </div>
+
       <div class="grid-2" style="margin-bottom:18px;">
         <!-- Panel A1: Verify Deposit & Assign Table -->
         <div class="card">
@@ -1552,8 +1620,9 @@ tr:last-child td { border-bottom: none; }
           <p>Pressing Start Preparing or Ready updates the customer's screen live without reloading.</p>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <span class="live-indicator"><span class="live-dot"></span> Live Sync Active</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="app.go('admin-manage')">&larr; Link Add-On Order</button>
+          <span class="live-indicator" id="kds-duty-pill"><span class="live-dot"></span> Staff On Duty</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="app.toggleStaffAvailability()" id="kds-duty-btn">Set Off Duty</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="app.go('admin-manage')">&larr; Bookings &amp; Approvals</button>
         </div>
       </div>
 
@@ -1881,7 +1950,13 @@ tr:last-child td { border-bottom: none; }
           { id: "pandan-pudding", name: "Hijayu Pandan Pudding", category: "Dessert", tag: "House Sweet", price: 8.50, desc: "Silky pandan custard drizzled with gula melaka.", available: true }
         ],
         reservations: [],
-        orders: []
+        orders: [],
+        preorderRequests: [],
+        staffStatus: {
+          available: true,
+          note: "Staff on duty — accepting pre-order requests",
+          updatedAt: Date.now()
+        }
       };
     }
 
@@ -1907,6 +1982,10 @@ tr:last-child td { border-bottom: none; }
         if (raw) {
           var parsed = JSON.parse(raw);
           delete parsed.user; // Ensure no account data ever stays in shared operational state
+          if (!Array.isArray(parsed.preorderRequests)) parsed.preorderRequests = [];
+          if (!parsed.staffStatus || typeof parsed.staffStatus.available !== "boolean") {
+            parsed.staffStatus = { available: true, note: "Staff on duty — accepting pre-order requests", updatedAt: Date.now() };
+          }
           if (normalizeOrders(parsed.orders)) {
             parsed.updatedAt = Date.now();
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
@@ -1971,6 +2050,10 @@ tr:last-child td { border-bottom: none; }
         var next = JSON.parse(raw);
         if (!next || !next.updatedAt || next.updatedAt <= lastSeenUpdate) return;
         delete next.user;
+        if (!Array.isArray(next.preorderRequests)) next.preorderRequests = [];
+        if (!next.staffStatus || typeof next.staffStatus.available !== "boolean") {
+          next.staffStatus = { available: true, note: "Staff on duty — accepting pre-order requests", updatedAt: Date.now() };
+        }
         normalizeOrders(next.orders);
         state = next;
         lastSeenUpdate = next.updatedAt;
@@ -1983,6 +2066,7 @@ tr:last-child td { border-bottom: none; }
 
     function refreshAllLiveViews() {
       renderHomeHighlights();
+      renderStaffAvailabilityUI();
       updateKdsBadge();
       if (currentView === "menu") { renderMenu(); renderCart(); }
       if (currentView === "activity") { renderActivity(); }
@@ -1992,6 +2076,92 @@ tr:last-child td { border-bottom: none; }
       if (currentReceiptBookingId && document.getElementById("receipt-modal").classList.contains("open")) {
         openReceipt(currentReceiptBookingId);
       }
+    }
+
+    /* [NOTE: STAFF AVAILABILITY & APPROVAL] Renders live Staff On-Duty / Off-Duty indicators across Customer & Admin views */
+    function renderStaffAvailabilityUI() {
+      var st = state.staffStatus || { available: true, note: "Staff on duty — accepting pre-order requests" };
+      var avail = st.available !== false;
+      var noteText = (st.note || "").trim() || (avail ? "Staff on duty — accepting pre-order requests" : "Staff temporarily unavailable — pre-orders paused");
+
+      var pillHtml = avail
+        ? '<span class="live-indicator"><span class="live-dot"></span> Staff On Duty</span>'
+        : '<span class="live-indicator off-duty"><span class="live-dot"></span> Staff Unavailable</span>';
+
+      var homeBox = document.getElementById("staff-status-banner-home");
+      if (homeBox) {
+        homeBox.innerHTML = avail
+          ? '<span class="live-indicator" style="background:rgba(220,252,231,0.95);"><span class="live-dot"></span> Staff On Duty &bull; Accepting Pre-Orders</span>'
+          : '<span class="live-indicator off-duty" style="background:rgba(254,226,226,0.97);"><span class="live-dot"></span> Staff Unavailable &bull; ' + esc(noteText) + '</span>';
+      }
+
+      var menuPill = document.getElementById("staff-status-pill-menu");
+      if (menuPill) menuPill.innerHTML = pillHtml;
+      var resPill = document.getElementById("staff-status-pill-reserve");
+      if (resPill) resPill.innerHTML = pillHtml;
+
+      var menuBanner = document.getElementById("staff-status-banner-menu");
+      if (menuBanner) {
+        menuBanner.innerHTML = avail
+          ? ''
+          : '<div class="status-banner status-err" style="margin-top:0;margin-bottom:14px;"><strong>Pre-Orders Temporarily Paused:</strong> ' + esc(noteText) + '. Please wait until Hijayu Caf&eacute; staff are back on duty.</div>';
+      }
+
+      var reqBtn = document.getElementById("confirm-preorder-btn");
+      var reqHint = document.getElementById("cart-approval-hint");
+      if (reqBtn) {
+        reqBtn.disabled = !avail;
+        reqBtn.textContent = avail ? "Request Staff Approval →" : "Staff Unavailable — Pre-Orders Paused";
+      }
+      if (reqHint) {
+        reqHint.textContent = avail
+          ? "Staff confirm availability first before you pay the 50% deposit."
+          : "Pre-order requests are paused while staff are off duty.";
+      }
+
+      // Admin duty controls
+      var bar = document.getElementById("admin-duty-bar");
+      var admPill = document.getElementById("admin-duty-pill");
+      var admTitle = document.getElementById("admin-duty-title");
+      var admSub = document.getElementById("admin-duty-sub");
+      var admBtn = document.getElementById("admin-duty-toggle-btn");
+      if (bar && admPill && admTitle && admSub && admBtn) {
+        bar.classList.toggle("off-duty", !avail);
+        admPill.className = "live-indicator" + (avail ? "" : " off-duty");
+        admPill.innerHTML = '<span class="live-dot"></span> ' + (avail ? "ON DUTY" : "OFF DUTY");
+        admTitle.textContent = avail
+          ? "Staff On Duty — Accepting Pre-Order Requests"
+          : "Staff Off Duty — Customer Pre-Orders Paused";
+        admSub.textContent = noteText;
+        admBtn.className = "btn btn-sm " + (avail ? "btn-danger" : "btn-primary");
+        admBtn.textContent = avail ? "Set Off Duty (Pause Pre-Orders)" : "Set On Duty (Accept Pre-Orders)";
+      }
+
+      var kdsPill = document.getElementById("kds-duty-pill");
+      var kdsBtn = document.getElementById("kds-duty-btn");
+      if (kdsPill && kdsBtn) {
+        kdsPill.className = "live-indicator" + (avail ? "" : " off-duty");
+        kdsPill.innerHTML = '<span class="live-dot"></span> ' + (avail ? "Staff On Duty" : "Staff Off Duty");
+        kdsBtn.textContent = avail ? "Set Off Duty" : "Set On Duty";
+      }
+    }
+
+    function toggleStaffAvailability() {
+      if (!INCLUDE_ADMIN) return;
+      var cur = (state.staffStatus && typeof state.staffStatus.available === "boolean") ? state.staffStatus.available : true;
+      var nextAvail = !cur;
+      var noteInput = document.getElementById("admin-duty-note");
+      var customNote = noteInput ? noteInput.value.trim() : "";
+      var note = customNote || (nextAvail ? "Staff on duty — accepting pre-order requests" : "Staff currently unavailable — pre-orders paused");
+      state.staffStatus = {
+        available: nextAvail,
+        note: note,
+        updatedAt: Date.now()
+      };
+      if (noteInput) noteInput.value = "";
+      saveState(state, nextAvail ? "Staff are now ON DUTY (accepting pre-orders)" : "Staff are OFF DUTY (pre-orders paused)");
+      renderStaffAvailabilityUI();
+      showToast(nextAvail ? "Staff set to ON DUTY — customers can now request pre-orders." : "Staff set to OFF DUTY — pre-orders paused live.");
     }
 
     window.addEventListener("storage", function (e) {
@@ -2220,13 +2390,16 @@ tr:last-child td { border-bottom: none; }
       auth.currentUser = null;
       saveAuth();
 
-      // 2. Permanently erase all reservations and food orders owned by this account
+      // 2. Permanently erase all reservations, pre-order requests, and food orders owned by this account
       if (targetRole === "customer") {
         state.reservations = (state.reservations || []).filter(function (r) {
           return (r.ownerEmail || "").toLowerCase() !== targetEmail;
         });
         state.orders = (state.orders || []).filter(function (o) {
           return (o.ownerEmail || "").toLowerCase() !== targetEmail;
+        });
+        state.preorderRequests = (state.preorderRequests || []).filter(function (q) {
+          return (q.ownerEmail || "").toLowerCase() !== targetEmail;
         });
         saveState(state, "Customer account data deleted");
       }
@@ -2538,13 +2711,18 @@ tr:last-child td { border-bottom: none; }
       finalizeBooking(false);
     }
 
-    /* [NOTE: 50% DEPOSIT CHECKOUT] Does NOT save order to system yet!
-       Packages pending booking + cart + per-dish notes into sessionStorage ("hijayuDemoCheckout")
-       and redirects to payment.html. Order is ONLY written to localStorage after Confirm in payment.html. */
+    /* [NOTE: STAFF AVAILABILITY & APPROVAL] Submits a Pre-Order Request for Staff Approval FIRST!
+       Nothing enters Kitchen Queue, Daily Sales, or payment.html until Admin/Staff confirms they are available
+       and clicks "Approve Pre-Order". Once approved, customer sees live green "Pay 50% Deposit Now" in My Activity. */
     function confirmPreOrder() {
       if (!auth.currentUser) {
         showToast("Please sign in to your customer account before ordering.");
         go("auth");
+        return;
+      }
+      if (state.staffStatus && state.staffStatus.available === false) {
+        showToast("Staff are currently unavailable. Pre-orders are paused.");
+        renderStaffAvailabilityUI();
         return;
       }
       var ids = Object.keys(cart);
@@ -2558,12 +2736,14 @@ tr:last-child td { border-bottom: none; }
         return;
       }
 
-      var bookingNum = 1001 + state.reservations.length;
-      var bookingId = "#HC-2026-" + bookingNum;
-      var ordId = "#ORD-" + (1001 + state.orders.length);
+      state.preorderRequests = state.preorderRequests || [];
+      var seq = 1001 + state.reservations.length + state.preorderRequests.length;
+      var reqId = "#REQ-" + (1001 + state.preorderRequests.length);
+      var bookingId = "#HC-2026-" + seq;
+      var ordId = "#ORD-" + (1001 + state.orders.length + state.preorderRequests.length);
       var tableLabel = draftBooking.seatingType === "VIP"
         ? "Private VIP Room"
-        : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((state.reservations.length % 9) + 1) : "Indoor T-0" + ((state.reservations.length % 9) + 1));
+        : (draftBooking.area === "Outdoor Verandah" ? "Verandah V-0" + ((seq % 9) + 1) : "Indoor T-0" + ((seq % 9) + 1));
 
       var items = [];
       var subtotal = 0;
@@ -2574,7 +2754,7 @@ tr:last-child td { border-bottom: none; }
             id: m.id,
             name: m.name,
             category: m.category,
-            quantity: cart[id],
+            qty: cart[id],
             price: m.price,
             note: (cartNotes[id] || "").trim()
           });
@@ -2583,32 +2763,84 @@ tr:last-child td { border-bottom: none; }
       });
 
       var deposit = subtotal * 0.5;
-      var payload = {
-        isNewBooking: true,
-        returnPage: INCLUDE_ADMIN ? "webdesign.html" : "customer.html",
-        ownerEmail: auth.currentUser.email.toLowerCase(),
-        reference: bookingId,
+      var reqRecord = {
+        id: reqId,
+        bookingId: bookingId,
         orderId: ordId,
+        ownerEmail: auth.currentUser.email.toLowerCase(),
         name: draftBooking.name,
         phone: draftBooking.phone,
         rawDate: draftBooking.date,
         date: formatDateShort(draftBooking.date),
         time: draftBooking.time,
         pax: draftBooking.pax,
-        guests: draftBooking.pax + " Pax",
         seatingType: draftBooking.seatingType,
         area: draftBooking.area,
         babyChair: draftBooking.babyChair,
         assignedTable: tableLabel,
-        zone: tableLabel + " (" + draftBooking.seatingType + ")",
         alertTime: subtract15Mins(draftBooking.time),
         items: items,
         total: subtotal,
-        deposit: deposit
+        deposit: deposit,
+        status: "Pending Staff Approval",
+        staffNote: "",
+        createdAt: Date.now()
       };
 
+      state.preorderRequests.unshift(reqRecord);
+      cart = {};
+      cartNotes = {};
+      saveState(state, "New pre-order request " + reqId + " awaiting staff approval");
+      renderMenu();
+      renderCart();
+      updateKdsBadge();
+      showToast("Pre-order request " + reqId + " sent! Waiting for staff approval.");
+      go("activity");
+    }
+
+    /* [NOTE: 50% DEPOSIT CHECKOUT] Opens payment.html ONLY for a Staff-Approved pre-order request */
+    function payApprovedRequest(reqId) {
+      var req = (state.preorderRequests || []).find(function (r) { return r.id === reqId; });
+      if (!req || req.status !== "Approved") {
+        showToast("This pre-order request must be approved by staff first.");
+        return;
+      }
+      var payload = {
+        isNewBooking: true,
+        requestId: req.id,
+        returnPage: INCLUDE_ADMIN ? "webdesign.html" : "customer.html",
+        ownerEmail: req.ownerEmail,
+        reference: req.bookingId,
+        orderId: req.orderId,
+        name: req.name,
+        phone: req.phone,
+        rawDate: req.rawDate,
+        date: req.date,
+        time: req.time,
+        pax: req.pax,
+        guests: req.pax + " Pax",
+        seatingType: req.seatingType,
+        area: req.area,
+        babyChair: req.babyChair,
+        assignedTable: req.assignedTable,
+        zone: req.assignedTable + " (" + req.seatingType + ")",
+        alertTime: req.alertTime,
+        items: req.items.map(function (it) {
+          return { id: it.id, name: it.name, category: it.category, quantity: it.qty, price: it.price, note: it.note || "" };
+        }),
+        total: req.total,
+        deposit: req.deposit
+      };
       try { window.sessionStorage.setItem("hijayuDemoCheckout", JSON.stringify(payload)); } catch (e) {}
       window.location.href = "payment.html";
+    }
+
+    function cancelPreOrderRequest(reqId) {
+      state.preorderRequests = (state.preorderRequests || []).filter(function (r) { return r.id !== reqId; });
+      saveState(state, "Pre-order request " + reqId + " removed");
+      renderActivity();
+      updateKdsBadge();
+      showToast("Pre-order request removed.");
     }
 
     function finalizeBooking(withPreOrder) {
@@ -2754,17 +2986,56 @@ tr:last-child td { border-bottom: none; }
       }
 
       var myEmail = auth.currentUser.email.toLowerCase();
+      var myRequests = (state.preorderRequests || []).filter(function (q) {
+        return (q.ownerEmail || "").toLowerCase() === myEmail && q.status !== "Paid";
+      });
       var myOrders = state.orders.filter(function (o) { return (o.ownerEmail || "").toLowerCase() === myEmail; });
       var myReservations = state.reservations.filter(function (r) { return (r.ownerEmail || "").toLowerCase() === myEmail; });
 
-      document.getElementById("orders-tab-count").textContent = myOrders.length;
+      document.getElementById("orders-tab-count").textContent = myOrders.length + myRequests.length;
       document.getElementById("bookings-tab-count").textContent = myReservations.length;
 
       var stages = ["Pending", "Preparing", "Ready to Serve", "Completed"];
-      if (!myOrders.length) {
+      var requestsHtml = myRequests.map(function (req) {
+        var isApproved = req.status === "Approved";
+        var isDeclined = req.status === "Declined";
+        var cardCls = isApproved ? "approved" : (isDeclined ? "declined" : "");
+        var badgeCls = isApproved ? "badge-green" : (isDeclined ? "badge-red" : "badge-amber");
+        var badgeLabel = isApproved ? "Approved by Staff" : (isDeclined ? "Declined by Staff" : "Waiting for Staff Approval");
+        var statusMsg = isApproved
+          ? "Staff confirmed availability! Complete your 50% deposit (RM " + req.deposit.toFixed(2) + ") to confirm your table and send your dishes to the kitchen."
+          : (isDeclined
+              ? "Declined: " + esc(req.staffNote || "Staff unavailable for this pre-order slot.") + " No payment was charged."
+              : "Your request has been sent to Hijayu Café staff to verify availability. This card updates live once staff respond.");
+        var itemsHtml = '<ul class="order-dishes-list">' + (req.items || []).map(function (i) {
+          return '<li><span><strong>' + i.qty + 'x ' + esc(i.name) + '</strong>' +
+            (i.note ? ' <span class="dish-inline-note">&bull; Note: ' + esc(i.note) + '</span>' : '') +
+            '</span><span>RM ' + (i.qty * i.price).toFixed(2) + '</span></li>';
+        }).join("") + '</ul>';
+        var actionBtns = isApproved
+          ? '<button type="button" class="btn btn-gold btn-sm" onclick="app.payApprovedRequest(\'' + esc(req.id) + '\')">Pay 50% Deposit Now (RM ' + req.deposit.toFixed(2) + ') &rarr;</button> ' +
+            '<button type="button" class="btn btn-outline btn-sm" onclick="app.cancelPreOrderRequest(\'' + esc(req.id) + '\')">Cancel</button>'
+          : (isDeclined
+              ? '<button type="button" class="btn btn-outline btn-sm" onclick="app.cancelPreOrderRequest(\'' + esc(req.id) + '\')">Dismiss</button>'
+              : '<button type="button" class="btn btn-danger btn-sm" onclick="app.cancelPreOrderRequest(\'' + esc(req.id) + '\')">Cancel Request</button>');
+        return '<article class="req-card ' + cardCls + '" style="margin-bottom:14px;">' +
+          '<div class="order-card-head" style="margin-bottom:10px;">' +
+            '<div><strong>Pre-Order Request ' + esc(req.id) + '</strong> &bull; ' + esc(req.date) + ', ' + esc(req.time) + ' &bull; ' + esc(req.assignedTable) + ' (' + req.pax + ' Pax)</div>' +
+            '<span class="badge ' + badgeCls + '">' + badgeLabel + '</span>' +
+          '</div>' +
+          '<div class="status-banner ' + (isApproved ? 'status-ok' : isDeclined ? 'status-err' : 'status-warn') + '" style="margin:0 0 10px;">' + statusMsg + '</div>' +
+          itemsHtml +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">' +
+            '<span style="font-size:0.84rem;color:var(--muted);"><strong>Total:</strong> RM ' + req.total.toFixed(2) + ' &bull; <strong>50% Deposit:</strong> RM ' + req.deposit.toFixed(2) + '</span>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + actionBtns + '</div>' +
+          '</div>' +
+        '</article>';
+      }).join("");
+
+      if (!myOrders.length && !myRequests.length) {
         ordersPane.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">No food orders for your account yet. <button type="button" class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="app.go(\'menu\')">Browse Menu</button></div>';
       } else {
-        ordersPane.innerHTML = myOrders.map(function (ord) {
+        ordersPane.innerHTML = requestsHtml + myOrders.map(function (ord) {
           var idx = stages.indexOf(ord.status);
           if (idx < 0) idx = 0;
           var isLiveGreen = idx >= 1;
@@ -2954,14 +3225,91 @@ tr:last-child td { border-bottom: none; }
 
     function updateKdsBadge() {
       var b = document.getElementById("kds-count-badge");
-      if (!b) return;
-      var active = state.orders.filter(function (o) { return o.status !== "Completed"; }).length;
-      b.textContent = active;
+      if (b) {
+        var active = state.orders.filter(function (o) { return o.status !== "Completed"; }).length;
+        b.textContent = active;
+      }
+      var rb = document.getElementById("req-count-badge");
+      if (rb) {
+        var pendingReqs = (state.preorderRequests || []).filter(function (r) { return r.status === "Pending Staff Approval"; }).length;
+        rb.textContent = pendingReqs;
+        rb.style.display = pendingReqs > 0 ? "inline-block" : "none";
+      }
     }
 
     /* ==================== ADMIN FUNCTIONS ==================== */
+    function renderAdminPreOrderRequests() {
+      var box = document.getElementById("admin-preorder-requests");
+      var badge = document.getElementById("admin-pending-req-badge");
+      if (!box || !badge) return;
+      var reqs = (state.preorderRequests || []).filter(function (r) { return r.status !== "Paid"; });
+      var pendingCount = reqs.filter(function (r) { return r.status === "Pending Staff Approval"; }).length;
+      badge.textContent = pendingCount + " Pending";
+      badge.className = "badge " + (pendingCount > 0 ? "badge-amber" : "badge-green");
+
+      if (!reqs.length) {
+        box.innerHTML = '<p class="cart-empty" style="padding:4px 0;">No pre-order approval requests right now. New customer requests will appear here live.</p>';
+        return;
+      }
+
+      box.innerHTML = reqs.map(function (r) {
+        var isPending = r.status === "Pending Staff Approval";
+        var isApproved = r.status === "Approved";
+        var cardCls = isApproved ? "approved" : (isPending ? "" : "declined");
+        var stBadge = isApproved
+          ? '<span class="badge badge-green">Approved — Waiting Customer 50% Deposit</span>'
+          : (isPending ? '<span class="badge badge-amber">Pending Staff Approval</span>' : '<span class="badge badge-red">Declined</span>');
+        var dishesLine = (r.items || []).map(function (i) {
+          return '<strong>' + i.qty + 'x</strong> ' + esc(i.name) + (i.note ? ' <span class="dish-inline-note">(' + esc(i.note) + ')</span>' : '');
+        }).join(" &bull; ");
+        var actionsHtml = isPending
+          ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">' +
+              '<input type="text" id="req-note-' + esc(r.id) + '" class="input" style="flex:1;min-width:180px;padding:6px 10px;font-size:0.83rem;" maxlength="100" placeholder="Optional staff remark / decline reason...">' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="app.adminRespondPreOrder(\'' + esc(r.id) + '\', \'Approved\')">Approve Pre-Order</button>' +
+              '<button type="button" class="btn btn-danger btn-sm" onclick="app.adminRespondPreOrder(\'' + esc(r.id) + '\', \'Declined\')">Decline (Unavailable)</button>' +
+            '</div>'
+          : '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:0.82rem;color:var(--muted);">' +
+              '<span>' + (r.staffNote ? 'Note: ' + esc(r.staffNote) : (isApproved ? 'Customer can now pay 50% deposit in My Activity.' : 'Customer was notified that staff are unavailable.')) + '</span>' +
+              '<button type="button" class="btn btn-outline btn-sm" onclick="app.adminDismissRequest(\'' + esc(r.id) + '\')">Remove</button>' +
+            '</div>';
+        return '<div class="req-card ' + cardCls + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+            '<div><strong>' + esc(r.id) + '</strong> &bull; ' + esc(r.name) + ' (' + esc(r.phone) + ') &bull; ' + esc(r.date) + ' ' + esc(r.time) + ' &bull; ' + esc(r.assignedTable) + ' (' + r.pax + ' Pax)</div>' +
+            stBadge +
+          '</div>' +
+          '<div style="font-size:0.86rem;margin-bottom:4px;">' + dishesLine + '</div>' +
+          '<div style="font-size:0.82rem;color:var(--muted);">Total: <strong>RM ' + r.total.toFixed(2) + '</strong> &bull; 50% Deposit upon approval: <strong>RM ' + r.deposit.toFixed(2) + '</strong></div>' +
+          actionsHtml +
+        '</div>';
+      }).join("");
+    }
+
+    function adminRespondPreOrder(reqId, decision) {
+      var req = (state.preorderRequests || []).find(function (r) { return r.id === reqId; });
+      if (!req) return;
+      var noteEl = document.getElementById("req-note-" + reqId);
+      var note = noteEl ? noteEl.value.trim() : "";
+      req.status = decision;
+      req.staffNote = note || (decision === "Approved" ? "Staff available — please proceed with 50% deposit." : "Staff unavailable for this time slot.");
+      saveState(state, "Pre-order " + reqId + " " + decision.toLowerCase() + " by staff");
+      renderAdminPreOrderRequests();
+      updateKdsBadge();
+      showToast(decision === "Approved"
+        ? "Approved " + reqId + " — customer notified live to pay 50% deposit!"
+        : "Declined " + reqId + " — customer notified live.");
+    }
+
+    function adminDismissRequest(reqId) {
+      state.preorderRequests = (state.preorderRequests || []).filter(function (r) { return r.id !== reqId; });
+      saveState(state, "Pre-order request " + reqId + " cleared");
+      renderAdminPreOrderRequests();
+      updateKdsBadge();
+    }
+
     function renderAdminManage() {
       if (!INCLUDE_ADMIN) return;
+      renderStaffAvailabilityUI();
+      renderAdminPreOrderRequests();
       var sel = document.getElementById("adm-res-select");
       var prevVal = sel.value;
       sel.innerHTML = state.reservations.length
@@ -3136,6 +3484,7 @@ tr:last-child td { border-bottom: none; }
        only raises START PREPARING NOW within 15 mins of arrival, and clears once staff begin preparing. */
     function renderKDS() {
       if (!INCLUDE_ADMIN) return;
+      renderStaffAvailabilityUI();
       var active = state.orders.filter(function (o) { return o.status !== "Completed"; });
       var pending = active.filter(function (o) { return o.status === "Pending"; });
       var now = new Date();
@@ -3425,6 +3774,11 @@ tr:last-child td { border-bottom: none; }
       closeTableConfirm: closeTableConfirm,
       confirmTableOnlyBooking: confirmTableOnlyBooking,
       confirmPreOrder: confirmPreOrder,
+      payApprovedRequest: payApprovedRequest,
+      cancelPreOrderRequest: cancelPreOrderRequest,
+      toggleStaffAvailability: toggleStaffAvailability,
+      adminRespondPreOrder: adminRespondPreOrder,
+      adminDismissRequest: adminDismissRequest,
       resetReservationForm: resetReservationForm,
       openReceipt: openReceipt,
       closeReceipt: closeReceipt,
@@ -3465,6 +3819,7 @@ tr:last-child td { border-bottom: none; }
     renderUserPill();
     prefillUser();
     renderHomeHighlights();
+    renderStaffAvailabilityUI();
     renderMenu();
     renderCart();
     validateReservation();

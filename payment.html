@@ -340,6 +340,17 @@
           var todayLocal = dNow.getFullYear() + "-" + String(dNow.getMonth() + 1).padStart(2, "0") + "-" + String(dNow.getDate()).padStart(2, "0");
 
           var existingRes = st.reservations.find(function (r) { return r.id === data.reference; });
+          if (data.requestId && Array.isArray(st.preorderRequests)) {
+            var linkedReq = st.preorderRequests.find(function (q) { return q.id === data.requestId; });
+            if (linkedReq && linkedReq.status === "Declined") {
+              err.textContent = "This pre-order request was declined by staff. Payment cannot be processed.";
+              err.classList.add("visible");
+              return;
+            }
+            if (linkedReq) {
+              linkedReq.status = "Paid";
+            }
+          }
           if (data.isNewBooking && !existingRes) {
             var newRes = {
               id: data.reference,
